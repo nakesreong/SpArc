@@ -21,7 +21,7 @@ _G.SparkArc = SpArc
 _G.SpArcLoaded = true
 _G.SparkArcLoaded = true
 
-SpArc.VERSION = "2.9.10"
+SpArc.VERSION = "2.9.11"
 SpArc.PROFILE_SCHEMA_VERSION = 42
 if SpArc.testMode == nil then
   SpArc.testMode = false
@@ -756,6 +756,14 @@ SpArc.DEFAULT_VISUAL = {
   enableUnitFrames = true,
   ufHideBlizzard = true,
   ufHideOutOfCombat = true,
+  ufVisAlways = false,
+  ufVisCombat = true,
+  ufVisTarget = true,
+  ufVisHurt = true,
+  ufVisInstance = false,
+  ufVisGroup = false,
+  ufVisOocOnly = false,
+  ufVisHideMounted = true,
   ufPortraitStyle = "CIRCLE",
   ufColorMode = "CLASS",
   ufShowPowerBar = true,
@@ -1061,6 +1069,68 @@ local function CloneAuraRulesTable(srcRules, fallbackPresetID, db)
   return out
 end
 
+function SpArc:CreateDefaultBottomCloneSpec()
+  return {
+    enabled = true,
+    unit = "player",
+    x = 0,
+    y = nil, -- Auto-anchors right below Bartender4 bottom edge (`-0.5 * UIParent:GetHeight() + 12`) until dragged
+    width = 452,
+    height = 12,
+    portraitStyle = "NONE",
+    portraitSide = "LEFT",
+    colorMode = "CLASS",
+    hpTextMode = "PERCENT",
+    showName = false,
+    showPower = false,
+    showAuras = false,
+    clickThrough = true,
+    fontSize = 10,
+    alpha = 0.90,
+    visAlways = true,
+    visCombat = false,
+    visTarget = true,
+    visHurt = true,
+    visInstance = true,
+    visGroup = false,
+    visOocOnly = true,
+    visHideMounted = true,
+  }
+end
+
+local function CloneUFClonesList(srcList)
+  if type(srcList) ~= "table" then return nil end
+  local out = {}
+  for i, item in ipairs(srcList) do
+    if type(item) == "table" then
+      local copy = {}
+      for k, v in pairs(item) do
+        copy[k] = v
+      end
+      out[i] = copy
+    end
+  end
+  return out
+end
+
+local function EnsureUFClonesAndVisMigration(vis)
+  if type(vis) ~= "table" then return end
+  if not vis._ufBartenderVisMigratedV1 then
+    if vis.ufHideOutOfCombat == false then
+      vis.ufVisAlways = true
+    end
+    vis._ufBartenderVisMigratedV1 = true
+  end
+  if not vis._ufClonesSeededV1 then
+    if type(vis.ufClones) ~= "table" or #vis.ufClones == 0 then
+      vis.ufClones = { SpArc:CreateDefaultBottomCloneSpec() }
+    end
+    vis._ufClonesSeededV1 = true
+  elseif type(vis.ufClones) ~= "table" then
+    vis.ufClones = {}
+  end
+end
+
 local function CloneVisualTable(src, keepExplicitInteract)
   local dst = {}
   for k, v in pairs(SpArc.DEFAULT_VISUAL) do
@@ -1072,12 +1142,16 @@ local function CloneVisualTable(src, keepExplicitInteract)
         dst[k] = v
       end
     end
+    if type(src.ufClones) == "table" then
+      dst.ufClones = CloneUFClonesList(src.ufClones)
+    end
   end
   if not keepExplicitInteract or dst.camInteractKey == nil then
     dst.camInteractKey = "AUTO"
     dst.camInteractKeyUserSet = false
   end
   dst.camBindSnapshot = {}
+  EnsureUFClonesAndVisMigration(dst)
   return dst
 end
 
@@ -1096,6 +1170,7 @@ local function EnsureProfileObject(db, profName, templateVisual, keepExplicitInt
     end
   end
   prof.visual.camBindSnapshot = prof.visual.camBindSnapshot or {}
+  EnsureUFClonesAndVisMigration(prof.visual)
   if type(prof.npAuraRules) ~= "table" then
     local defPresetID = InferProfileDefaultPresetID(profName, prof)
     prof.npAuraRules = CloneAuraRulesTable(templateAuraRules, defPresetID, db)
@@ -1504,6 +1579,9 @@ function SpArc:CopyProfileFrom(srcProfileName, copyAuraRules)
     if type(v) ~= "table" then
       curProf.visual[k] = v
     end
+  end
+  if type(srcProf.visual.ufClones) == "table" then
+    curProf.visual.ufClones = CloneUFClonesList(srcProf.visual.ufClones)
   end
   curProf.visual.camBindSnapshot = {}
   curProf.visual.camInteractKeyUserSet = false

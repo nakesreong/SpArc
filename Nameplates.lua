@@ -702,7 +702,137 @@ local function DoesUnitHaveAuraGroup(unit, metro, group, liveIDSet, liveNameSet,
       return true
     end
   end
+  if unit and st.unitTrackedAuras and st.unitTrackedAuras[unit] then
+    local utMap = st.unitTrackedAuras[unit]
+    for id in pairs(group.idSet) do
+      local uTime = GetEntryUntilTime(utMap[id])
+      if uTime > now then return true end
+    end
+    if group.lowerName and GetEntryUntilTime(utMap[group.lowerName]) > now then
+      return true
+    end
+  end
+  if unit and st.nameplateAuras and UnitGUID then
+    local okG, uGUID = pcall(UnitGUID, unit)
+    if okG and uGUID and not IsSecret(uGUID) and st.nameplateAuras[uGUID] then
+      local gMap = st.nameplateAuras[uGUID]
+      for id in pairs(group.idSet) do
+        local uTime = GetEntryUntilTime(gMap[id])
+        if uTime > now then return true end
+      end
+      if group.lowerName and GetEntryUntilTime(gMap[group.lowerName]) > now then
+        return true
+      end
+    end
+  end
   return false
+end
+
+local ufReusableIDSet = {}
+local ufReusableNameSet = {}
+
+function SpArc:GetPreviewAuraRuleColor(ruleIndex)
+  if not compiledAuraRules or #compiledAuraRules == 0 then
+    SpArc:CompileNameplateAuraRules()
+  end
+  if not compiledAuraRules or #compiledAuraRules == 0 then
+    return nil, nil, nil
+  end
+  local idx = ((tonumber(ruleIndex) or 1) - 1) % #compiledAuraRules + 1
+  local r = compiledAuraRules[idx]
+  if r then
+    return r.r, r.g, r.b
+  end
+  return nil, nil, nil
+end
+
+-- Public Secret-Safe DoT Rule Color Resolver for `UnitFrames.lua` (`target`, `boss1..5`, `focus`, `targettarget`, Clones)
+function SpArc:GetUnitAuraRuleColor(unit, now)
+  if not unit or not SafeBool(UnitExists, unit) or SafeBool(UnitIsDeadOrGhost, unit) then
+    return nil, nil, nil
+  end
+  if not SafeBool(UnitCanAttack, "player", unit) then
+    return nil, nil, nil
+  end
+  if not compiledAuraRules or #compiledAuraRules == 0 then
+    SpArc:CompileNameplateAuraRules()
+  end
+  if not compiledAuraRules or #compiledAuraRules == 0 then
+    return nil, nil, nil
+  end
+
+  now = now or GetTime()
+  for k in pairs(ufReusableIDSet) do ufReusableIDSet[k] = nil end
+  for k in pairs(ufReusableNameSet) do ufReusableNameSet[k] = nil end
+
+  local playerDebuffCount = 0
+  local sawSecretPlayerDebuff = false
+  local auraScanBlocked = false
+
+  if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
+    for i = 1, 16 do
+      local ok, aura = pcall(C_UnitAuras.GetDebuffDataByIndex, unit, i, "HARMFUL|PLAYER")
+      if not ok then
+        auraScanBlocked = true
+        break
+      end
+      if type(aura) ~= "table" then
+        break
+      end
+      playerDebuffCount = playerDebuffCount + 1
+      local exp = aura.expirationTime
+      local isActive = IsSecret(exp) or type(exp) ~= "number" or exp == 0 or exp > now
+      if isActive then
+        if not IsSecret(aura.spellId) and type(aura.spellId) == "number" then
+          ufReusableIDSet[aura.spellId] = true
+        else
+          sawSecretPlayerDebuff = true
+        end
+        if not IsSecret(aura.name) and type(aura.name) == "string" and aura.name ~= "" then
+          local low = SpArc.UTF8Lower and SpArc.UTF8Lower(aura.name) or aura.name:lower()
+          ufReusableNameSet[low] = true
+        end
+      end
+    end
+  end
+
+  local metro = GetMetroForUnitToken(unit)
+  local inCombat = (InCombatLockdown and InCombatLockdown()) or SafeBool(UnitAffectingCombat, "player")
+  local inCastFlight = (metro ~= nil) and ((now - (metro.lastDirectCastAt or 0)) <= 2.20)
+
+  if playerDebuffCount == 0 and not auraScanBlocked and not inCastFlight then
+    local confirmedZero = false
+    if not inCombat then
+      confirmedZero = true
+    elseif C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
+      local okH, anyHarmful = pcall(C_UnitAuras.GetDebuffDataByIndex, unit, 1, "HARMFUL")
+      if okH and anyHarmful == nil then
+        confirmedZero = true
+      end
+    end
+    if confirmedZero and st.unitTrackedAuras and st.unitTrackedAuras[unit] then
+      for k in pairs(st.unitTrackedAuras[unit]) do st.unitTrackedAuras[unit][k] = nil end
+    end
+  end
+
+  local allowFallbackTracker = inCombat or auraScanBlocked or sawSecretPlayerDebuff or inCastFlight
+  if playerDebuffCount == 0 and not allowFallbackTracker then
+    return nil, nil, nil
+  end
+
+  for _, rule in ipairs(compiledAuraRules) do
+    local allMatched = true
+    for _, grp in ipairs(rule.reqGroups) do
+      if not DoesUnitHaveAuraGroup(unit, metro, grp, ufReusableIDSet, ufReusableNameSet, allowFallbackTracker, now) then
+        allMatched = false
+        break
+      end
+    end
+    if allMatched then
+      return rule.r, rule.g, rule.b
+    end
+  end
+  return nil, nil, nil
 end
 
 local reusableLiveIDSet = {}

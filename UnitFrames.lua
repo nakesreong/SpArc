@@ -116,7 +116,7 @@ if SpArc.RegisterStrings then
     M12_SUBTAB_VIS = "2. Visibility (Main vs Extra)",
     M12_SUBTAB_CLONES = "3. Clones & Extra Bars (%d)",
     M12_GRP_STYLE = "1. Portrait Style, Bar Colors & Main Dimensions",
-    M12_GRP_LOWHP = "2. Low-HP Danger & Execute Bar Coloring (Color Bar Red Below X%)",
+    M12_GRP_LOWHP = "2. Low-HP Danger & Execute Alert (My Bar Red + Enemy Execute Frame Below X%)",
     M12_GRP_FRAMES = "3. Active UnitFrames & Aura Indicators",
     M12_GRP_VIS_SHOW = "1. CENTRAL DYNAMIC HUD (Player, Target, Focus, Party) — Show When:",
     M12_GRP_VIS_CLONE = "2. EXTRA / BOTTOM BARS (Configured 100% Separately!) — Show Selected Bar When:",
@@ -135,8 +135,9 @@ if SpArc.RegisterStrings then
     M12_COLOR_CUSTOM = "Custom Colors",
     M12_SWATCH_OWN = "My HP",
     M12_SWATCH_OTHER = "Others",
+    CK_UF_AURA_COLOR = "Color Enemy Bars (Target / Boss / Focus) by DoT Rules",
     CK_UF_LOWHP_OWN = "Color MY bar on low HP",
-    CK_UF_LOWHP_OTHER = "Color TARGET / OTHER bars below %",
+    CK_UF_LOWHP_OTHER = "Execute Frame / Alert on ENEMY below %",
     SL_UF_LOWHP_OWN = "My Low-HP Alert Threshold (%)",
     SL_UF_LOWHP_OTHER = "Target / Other HP Threshold (%)",
     M12_GRP_VIS = "2. Show Main UnitFrames When:",
@@ -231,7 +232,7 @@ if SpArc.RegisterStrings then
     M12_SUBTAB_VIS = "2. Видимость (Центр и Нижний)",
     M12_SUBTAB_CLONES = "3. Конструктор дублей (%d)",
     M12_GRP_STYLE = "1. Стиль портрета, Базовая окраска ХП и Размеры",
-    M12_GRP_LOWHP = "2. Тревожная окраска при низком ХП (Ниже X% красить полосу в красный / свой цвет)",
+    M12_GRP_LOWHP = "2. Низкое ХП и Экзекут-подсветка (Свой бар в красный + Экзекут-рамка врага ниже X%)",
     M12_GRP_FRAMES = "3. Включённые фреймы и Индикаторы аур",
     M12_GRP_VIS_SHOW = "1. ОСНОВНЫЕ ФРЕЙМЫ (Центральный боевой HUD: Игрок, Цель и др.) — Когда показывать:",
     M12_GRP_VIS_CLONE = "2. НИЖНЯЯ ПОЛОСКА / ДУБЛИ (Настраивается ОТДЕЛЬНО от центра!) — Когда показывать:",
@@ -250,8 +251,9 @@ if SpArc.RegisterStrings then
     M12_COLOR_CUSTOM = "Свои цвета",
     M12_SWATCH_OWN = "Свой ХП",
     M12_SWATCH_OTHER = "Чужой ХП",
+    CK_UF_AURA_COLOR = "Красить врагов (Цель / Боссы / Фокус) по матрице Доток",
     CK_UF_LOWHP_OWN = "Красить СВОЙ ХП при просадке",
-    CK_UF_LOWHP_OTHER = "Красить ЧУЖОЙ ХП ниже порога",
+    CK_UF_LOWHP_OTHER = "Экзекут-рамка ЧУЖИХ ниже порога",
     SL_UF_LOWHP_OWN = "Порог тревоги своего ХП (%)",
     SL_UF_LOWHP_OTHER = "Порог ХП для чужих фреймов (%)",
     M12_GRP_VIS = "2. Когда показывать основные фреймы:",
@@ -873,8 +875,8 @@ local function CreateSpArcUnitFrame(frameName, unitToken, portraitSide, isCompac
     f.dispellableBorder = dispBorder
   end
 
-  -- Low-HP Danger Heartbeat Border (for Player & Player Clones when HP <= 35%)
-  if isClone or unitToken == "player" then
+  -- Low-HP Danger Heartbeat Border (Player) & Execute Alert Border (Target / Boss 1..5 / Focus / Clones)
+  do
     local dangerBorder = CreateFrame("Frame", nil, barContainer, "BackdropTemplate")
     dangerBorder:SetPoint("TOPLEFT", barContainer, "TOPLEFT", -2, 2)
     dangerBorder:SetPoint("BOTTOMRIGHT", barContainer, "BOTTOMRIGHT", 2, -2)
@@ -883,7 +885,12 @@ local function CreateSpArcUnitFrame(frameName, unitToken, portraitSide, isCompac
       edgeFile = FLAT_TEX,
       edgeSize = 2,
     })
-    dangerBorder:SetBackdropBorderColor(1.00, 0.16, 0.22, 0.90)
+    dangerBorder:SetBackdropBorderColor(1.00, 0.62, 0.08, 0.95)
+    local outerGlow = dangerBorder:CreateTexture(nil, "BACKGROUND")
+    outerGlow:SetPoint("TOPLEFT", dangerBorder, "TOPLEFT", -2, 2)
+    outerGlow:SetPoint("BOTTOMRIGHT", dangerBorder, "BOTTOMRIGHT", 2, -2)
+    outerGlow:SetColorTexture(1.00, 0.62, 0.08, 0.16)
+    dangerBorder.outerGlow = outerGlow
     dangerBorder:Hide()
     f.dangerBorder = dangerBorder
   end
@@ -1480,6 +1487,34 @@ local function EnsureThresholdColorCurve(f, baseR, baseG, baseB, lowR, lowG, low
   return nil
 end
 
+local function EnsureExecBorderCurve(f, lowR, lowG, lowB, threshPct)
+  if not (_G.C_CurveUtil and _G.C_CurveUtil.CreateColorCurve and _G.CreateColor) then
+    return nil
+  end
+  local sig = string.format("EXEC:%.3f:%.3f:%.3f|%d", lowR, lowG, lowB, threshPct)
+  if f._execBorderCurve and f._execBorderCurveSig == sig then
+    return f._execBorderCurve
+  end
+  local ok, curve = pcall(function()
+    local c = f._execBorderCurve or _G.C_CurveUtil.CreateColorCurve()
+    if c.ClearPoints then c:ClearPoints() end
+    local tFrac = math.max(0.01, math.min(0.98, threshPct / 100.0))
+    local onCol = _G.CreateColor(lowR, lowG, lowB, 0.98)
+    local offCol = _G.CreateColor(lowR, lowG, lowB, 0.0)
+    c:AddPoint(0.0, onCol)
+    c:AddPoint(tFrac, onCol)
+    c:AddPoint(math.min(1.0, tFrac + 0.002), offCol)
+    c:AddPoint(1.0, offCol)
+    return c
+  end)
+  if ok and curve then
+    f._execBorderCurve = curve
+    f._execBorderCurveSig = sig
+    return curve
+  end
+  return nil
+end
+
 local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
   if not f then return end
   local unit = f.unit
@@ -1494,12 +1529,32 @@ local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
   local demoHostile = (unit ~= "player" and unit ~= "pet" and not f.isParty)
   local r, g, b = GetUnitBarColor(unit, colorMode, isDemo and not exists, demoHostile, v)
   local isOwnUnit = (unit == "player" or unit == "pet")
+  local isEnemyUnit = not isOwnUnit and not f.isParty
+    and ((exists and SafeBool(UnitCanAttack, "player", unit)) or (isDemo and not exists and demoHostile))
+
+  -- Option A: Enemy UnitFrames (`target`, `boss1..5`, `focus`, `targettarget`, Clones) color by DoT rules!
+  local hasAuraRuleColor = false
+  if isEnemyUnit and v.ufColorByAuraRules ~= false and (not cSpec or cSpec.colorByAuraRules ~= false) then
+    local ar, ag, ab
+    if exists and SpArc.GetUnitAuraRuleColor then
+      ar, ag, ab = SpArc:GetUnitAuraRuleColor(unit, now)
+    elseif isDemo and not exists and (unit == "target" or unit == "boss1") and SpArc.GetPreviewAuraRuleColor then
+      ar, ag, ab = SpArc:GetPreviewAuraRuleColor(unit == "target" and 1 or 2)
+    end
+    if ar and ag and ab then
+      r, g, b = ar, ag, ab
+      hasAuraRuleColor = true
+    end
+  end
+
   local lowEnabled = isOwnUnit and (v.ufLowHpPlayerEnable ~= false) or (not isOwnUnit and v.ufLowHpOtherEnable ~= false)
   local lowPct = isOwnUnit and (tonumber(v.ufLowHpPlayerPct) or 35) or (tonumber(v.ufLowHpOtherPct) or 30)
   local lowR = isOwnUnit and (tonumber(v.ufLowHpPlayerR) or 0.96) or (tonumber(v.ufLowHpOtherR) or 1.00)
-  local lowG = isOwnUnit and (tonumber(v.ufLowHpPlayerG) or 0.12) or (tonumber(v.ufLowHpOtherG) or 0.18)
-  local lowB = isOwnUnit and (tonumber(v.ufLowHpPlayerB) or 0.18) or (tonumber(v.ufLowHpOtherB) or 0.12)
+  local lowG = isOwnUnit and (tonumber(v.ufLowHpPlayerG) or 0.12) or (tonumber(v.ufLowHpOtherG) or 0.62)
+  local lowB = isOwnUnit and (tonumber(v.ufLowHpPlayerB) or 0.18) or (tonumber(v.ufLowHpOtherB) or 0.08)
   local usedCurveColor = false
+  local showEnemyExecBorder = false
+  local usedSecretExecBorder = false
 
   if lowEnabled and exists and not SafeBool(UnitIsDeadOrGhost, unit) then
     local okH1, rawHp = pcall(UnitHealth, unit)
@@ -1507,17 +1562,41 @@ local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
     if okH1 and okH2 and rawHp ~= nil and rawMax ~= nil then
       if not IsSecret(rawHp) and not IsSecret(rawMax) and type(rawHp) == "number" and type(rawMax) == "number" and rawMax > 0 then
         if ((rawHp / rawMax) * 100) <= lowPct then
-          r, g, b = lowR, lowG, lowB
+          if isOwnUnit or not hasAuraRuleColor then
+            r, g, b = lowR, lowG, lowB
+          end
+          if isEnemyUnit then
+            showEnemyExecBorder = true
+          end
         end
       elseif _G.UnitHealthPercent then
-        local curve = EnsureThresholdColorCurve(f, r, g, b, lowR, lowG, lowB, lowPct)
-        if curve then
-          local okCol, colObj = pcall(_G.UnitHealthPercent, unit, true, curve)
-          if okCol and colObj and type(colObj) == "table" and colObj.GetRGB then
-            local okRGB, cr, cg, cb = pcall(colObj.GetRGB, colObj)
-            if okRGB and cr ~= nil and cg ~= nil and cb ~= nil then
-              pcall(f.healthBar.SetStatusBarColor, f.healthBar, cr, cg, cb, 1.0)
-              usedCurveColor = true
+        if isOwnUnit or not hasAuraRuleColor then
+          local curve = EnsureThresholdColorCurve(f, r, g, b, lowR, lowG, lowB, lowPct)
+          if curve then
+            local okCol, colObj = pcall(_G.UnitHealthPercent, unit, true, curve)
+            if okCol and colObj and type(colObj) == "table" and colObj.GetRGB then
+              local okRGB, cr, cg, cb = pcall(colObj.GetRGB, colObj)
+              if okRGB and cr ~= nil and cg ~= nil and cb ~= nil then
+                pcall(f.healthBar.SetStatusBarColor, f.healthBar, cr, cg, cb, 1.0)
+                usedCurveColor = true
+              end
+            end
+          end
+        end
+        if isEnemyUnit and f.dangerBorder then
+          local execCurve = EnsureExecBorderCurve(f, lowR, lowG, lowB, lowPct)
+          if execCurve then
+            local okEx, exCol = pcall(_G.UnitHealthPercent, unit, true, execCurve)
+            if okEx and exCol and type(exCol) == "table" and exCol.GetRGBA then
+              local okRGBA, er, eg, eb, ea = pcall(exCol.GetRGBA, exCol)
+              if okRGBA and er ~= nil and ea ~= nil then
+                pcall(f.dangerBorder.SetBackdropBorderColor, f.dangerBorder, er, eg, eb, ea)
+                if f.dangerBorder.outerGlow then
+                  pcall(f.dangerBorder.outerGlow.SetColorTexture, f.dangerBorder.outerGlow, lowR, lowG, lowB, 0.0)
+                end
+                f.dangerBorder:Show()
+                usedSecretExecBorder = true
+              end
             end
           end
         end
@@ -1668,13 +1747,23 @@ local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
     end
   end
 
-  -- Low-HP Danger Heartbeat Border (Player <= 35% HP)
-  if f.dangerBorder then
+  -- Low-HP Danger Heartbeat Border (Player <= 35% HP) & Enemy Execute Frame (< X% HP)
+  if f.dangerBorder and not usedSecretExecBorder then
     local isLowDanger = (unit == "player" and exists and not isDemo and not SafeBool(UnitIsDeadOrGhost, "player")
       and SpArc.IsPlayerLowHPSafe and SpArc:IsPlayerLowHPSafe())
     if isLowDanger then
       local pulse = 0.42 + 0.52 * math.abs(math.sin((now or GetTime()) * 5.2))
-      f.dangerBorder:SetBackdropBorderColor(1.00, 0.16, 0.22, pulse)
+      f.dangerBorder:SetBackdropBorderColor(lowR, lowG, lowB, pulse)
+      if f.dangerBorder.outerGlow then
+        f.dangerBorder.outerGlow:SetColorTexture(lowR, lowG, lowB, 0.14 * pulse)
+      end
+      f.dangerBorder:Show()
+    elseif showEnemyExecBorder then
+      local pulse = 0.68 + 0.30 * math.abs(math.sin((now or GetTime()) * 4.8))
+      f.dangerBorder:SetBackdropBorderColor(lowR, lowG, lowB, pulse)
+      if f.dangerBorder.outerGlow then
+        f.dangerBorder.outerGlow:SetColorTexture(lowR, lowG, lowB, 0.20 * pulse)
+      end
       f.dangerBorder:Show()
     else
       f.dangerBorder:Hide()

@@ -204,7 +204,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
   -------------------------------------------------------------------------------------
   -- SUB-TAB 1: APPEARANCE, CUSTOM COLORS, LOW-HP RED ALERT & ACTIVE FRAMES
   -------------------------------------------------------------------------------------
-  local grpStyle = RegisterGroupBox(subPageMain, "M12_GRP_STYLE", 0, 0, 640, 232)
+  local grpStyle = RegisterGroupBox(subPageMain, "M12_GRP_STYLE", 0, 0, 640, 260)
 
   ui.m12PortLbl = grpStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   ApplyCyrFont(ui.m12PortLbl, 12)
@@ -282,16 +282,18 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     function(v) v.ufColorMode = "CUSTOM" end
   )
 
-  AddUFSlider(grpStyle, "SL_UF_WIDTH",     "ufWidth",            120, 280, 2,    16,  -78,  190)
-  AddUFSlider(grpStyle, "SL_UF_HEIGHT",    "ufHeight",           18,  56,  1,    224, -78,  190)
-  AddUFSlider(grpStyle, "SL_UF_PORT_SIZE", "ufPortraitSize",     32,  76,  2,    432, -78,  190)
+  AddUFCheck(grpStyle, "CK_UF_AURA_COLOR", "ufColorByAuraRules", 22, -72, 660)
 
-  AddUFSlider(grpStyle, "SL_UF_FONT_SIZE", "ufFontSize",         8,   18,  1,    16,  -144, 190)
-  AddUFSlider(grpStyle, "SL_UF_CAST_H",    "ufTargetCastHeight", 10,  28,  1,    224, -144, 190)
-  AddUFSlider(grpStyle, "SL_UF_OOC_ALPHA", "ufOocAlpha",         0.20, 1.00, 0.05, 432, -144, 190)
+  AddUFSlider(grpStyle, "SL_UF_WIDTH",     "ufWidth",            120, 280, 2,    16,  -106, 190)
+  AddUFSlider(grpStyle, "SL_UF_HEIGHT",    "ufHeight",           18,  56,  1,    224, -106, 190)
+  AddUFSlider(grpStyle, "SL_UF_PORT_SIZE", "ufPortraitSize",     32,  76,  2,    432, -106, 190)
+
+  AddUFSlider(grpStyle, "SL_UF_FONT_SIZE", "ufFontSize",         8,   18,  1,    16,  -172, 190)
+  AddUFSlider(grpStyle, "SL_UF_CAST_H",    "ufTargetCastHeight", 10,  28,  1,    224, -172, 190)
+  AddUFSlider(grpStyle, "SL_UF_OOC_ALPHA", "ufOocAlpha",         0.20, 1.00, 0.05, 432, -172, 190)
 
   -- Card 2: Low-HP Danger & Execute Bar Coloring (Below X% -> Red / Custom Alert)
-  local grpLowHP = RegisterGroupBox(subPageMain, "M12_GRP_LOWHP", 0, -244, 640, 128)
+  local grpLowHP = RegisterGroupBox(subPageMain, "M12_GRP_LOWHP", 0, -272, 640, 128)
   AddUFCheck(grpLowHP, "CK_UF_LOWHP_OWN",   "ufLowHpPlayerEnable", 22,  -12, 325)
   ui.m12SwatchLowOwn = CreateColorSwatchBtn(
     grpLowHP, 108, 356, -12, nil,
@@ -307,7 +309,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
   AddUFSlider(grpLowHP, "SL_UF_LOWHP_OTHER", "ufLowHpOtherPct", 10, 80, 5, 336, -46, 280)
 
   -- Card 3: Active UnitFrames & Aura Indicators
-  local grpFrames = RegisterGroupBox(subPageMain, "M12_GRP_FRAMES", 0, -384, 640, 162)
+  local grpFrames = RegisterGroupBox(subPageMain, "M12_GRP_FRAMES", 0, -412, 640, 162)
   AddUFCheck(grpFrames, "CK_UF_TOT",            "ufShowToT",           22,  -12, 305)
   AddUFCheck(grpFrames, "CK_UF_FOCUS",          "ufShowFocus",         348, -12, 305)
   AddUFCheck(grpFrames, "CK_UF_PET",            "ufShowPet",           674, -12, 295)

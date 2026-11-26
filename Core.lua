@@ -1739,6 +1739,8 @@ end
 ---------------------------------------------------------------------------------------
 SpArc.DEBUG_MODULES_ORDER = {
   "Core",
+  "Locales",
+  "Visibility",
   "Parser",
   "Scanner",
   "State",
@@ -1752,6 +1754,7 @@ SpArc.DEBUG_MODULES_ORDER = {
   "CombatText",
   "EditMode",
   "UnitFrames",
+  "UnitFramesUI",
   "ControlCenter",
 }
 
@@ -1903,6 +1906,10 @@ function SpArc:RunDebugSelfTest(printToChat)
   check("Core", type(SpArc.SetBackdropFlat) == "function" and type(SpArc.CreateFlatBorder) == "function" and type(SpArc.METRO_COLORS) == "table", "CORE_UI_PRIMITIVES", "Shared Metro UI primitives (SetBackdropFlat, CreateFlatBorder, METRO_COLORS) must exist")
   check("Core", type(SpArc.GetPlayerDefaultPresetID) == "function" and type(SpArc:GetPlayerDefaultPresetID()) == "string", "CORE_DEFAULT_PRESET", "GetPlayerDefaultPresetID must return a valid preset ID string")
 
+  -- 1B. Locales & Visibility contracts
+  check("Locales", type(SpArc.L) == "function" and type(SpArc.RegisterStrings) == "function" and type(SpArc.GetAIPromptTemplate) == "function", "LOCALES_API", "Locales API (L, RegisterStrings, GetAIPromptTemplate) must exist")
+  check("Visibility", type(SpArc.BuildStateDriverMacro) == "function" and type(SpArc.EvaluateLiveVisibility) == "function" and type(SpArc.IsPlayerHurtSafe) == "function", "VISIBILITY_API", "Visibility engine API (BuildStateDriverMacro, EvaluateLiveVisibility, IsPlayerHurtSafe) must exist")
+
   -- 2. Parser & Active Profile contract
   check("Parser", type(SpArc.ParseMarkdownFSM) == "function", "FN_PARSE", "SpArc:ParseMarkdownFSM must be registered")
   local activeProf = SpArc:SelectActiveParsedProfile()
@@ -1949,9 +1956,10 @@ function SpArc:RunDebugSelfTest(printToChat)
   -- 13. EditMode contract
   check("EditMode", type(SpArc.ToggleEditMode) == "function" and type(SpArc.RegisterEditMover) == "function", "FN_EDITMODE", "EditMode registry API must exist")
 
-  -- 14. UnitFrames contract
-  check("UnitFrames", type(SpArc.ApplyUnitFramesSettings) == "function" and type(SpArc.unitFrames) == "table", "UF_POOL", "UnitFrames table and ApplyUnitFramesSettings must exist")
-  check("UnitFrames", SpArc.unitFrames and SpArc.unitFrames.player ~= nil and SpArc.unitFrames.target ~= nil and SpArc.unitFrames.party1 ~= nil, "UF_FRAMES", "Player, Target, and Party1 UnitFrames must be constructed")
+  -- 14. UnitFrames & UnitFramesUI contracts
+  check("UnitFrames", type(SpArc.ApplyUnitFramesSettings) == "function" and type(SpArc.ApplyDynamicHUDLayoutPreset) == "function" and type(SpArc.unitFrames) == "table", "UF_POOL", "UnitFrames table, ApplyUnitFramesSettings & ApplyDynamicHUDLayoutPreset must exist")
+  check("UnitFrames", SpArc.unitFrames and SpArc.unitFrames.player ~= nil and SpArc.unitFrames.target ~= nil and SpArc.unitFrames.party1 ~= nil and type(SpArc.unitFrames.clones) == "table" and #SpArc.unitFrames.clones == 8, "UF_FRAMES", "Player, Target, Party1, and 8 Clone UnitFrames must be constructed")
+  check("UnitFramesUI", type(SpArc.BuildUnitFramesPage) == "function" and type(SpArc.RefreshUnitFramesPage) == "function", "UF_UI_API", "UnitFramesUI Page Builder & Refresher must exist")
 
   -- 15. ControlCenter contract
   check("ControlCenter", type(SpArc.OpenControlCenter) == "function", "FN_CONTROLCENTER", "OpenControlCenter must exist")

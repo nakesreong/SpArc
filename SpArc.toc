@@ -14,6 +14,8 @@
 ## X-Github: github.com/nakesreong/SpArc
 ## X-Curse-Project-ID: 1756564
 Core.lua
+Locales.lua
+Visibility.lua
 Presets.lua
 Parser.lua
 Scanner.lua
@@ -28,4 +30,5 @@ Nameplates.lua
 CombatText.lua
 EditMode.lua
 UnitFrames.lua
+UnitFramesUI.lua
 SpArc.lua

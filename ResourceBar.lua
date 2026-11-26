@@ -25,6 +25,7 @@ local SpArc = _G.SpArc
 
 local CreateFrame = _G.CreateFrame
 local UIParent = _G.UIParent
+local GetTime = _G.GetTime
 local UnitClass = _G.UnitClass
 local UnitPower = _G.UnitPower
 local UnitPowerMax = _G.UnitPowerMax
@@ -56,6 +57,23 @@ resFrame:SetSize(276, 16)
 resFrame:SetPoint("CENTER", UIParent, "CENTER", 0, -166)
 resFrame:SetFrameStrata("MEDIUM")
 resFrame:SetFrameLevel(26)
+
+local BAR_INTERP_SMOOTH = _G.Enum and _G.Enum.StatusBarInterpolation and _G.Enum.StatusBarInterpolation.ExponentialEaseOut or nil
+
+local function SetResBarSmooth(sb, val, instant)
+  if not sb then return end
+  if not instant and BAR_INTERP_SMOOTH ~= nil then
+    local ok = pcall(sb.SetValue, sb, val, BAR_INTERP_SMOOTH)
+    if ok then return end
+  end
+  pcall(sb.SetValue, sb, val)
+end
+
+resFrame:HookScript("OnShow", function(self)
+  self._fadeInStart = GetTime and GetTime() or 0
+  self._snapNextValue = true
+  self:SetAlpha(0.08)
+end)
 
 local outerBorder = resFrame:CreateTexture(nil, "BACKGROUND", nil, -2)
 outerBorder:SetPoint("TOPLEFT", resFrame, "TOPLEFT", -2, 2)
@@ -508,11 +526,13 @@ function SpArc:UpdateResourceBar(now)
       end
     end
 
+    local snapInstant = resFrame._snapNextValue and true or false
+    resFrame._snapNextValue = false
     if hasSubBar then
       subBarBg:Show()
       subBarFill:Hide()
       subBarStatusBar:SetMinMaxValues(0, math.max(1, info.subMax or 100))
-      subBarStatusBar:SetValue(math.max(0, math.min(info.subMax or 100, info.subCur or 0)))
+      SetResBarSmooth(subBarStatusBar, math.max(0, math.min(info.subMax or 100, info.subCur or 0)), snapInstant)
       if (info.subCur or 100) < 35 then
         subBarStatusBar:SetStatusBarColor(0.45, 0.65, 0.95, 0.95)
       else
@@ -523,7 +543,7 @@ function SpArc:UpdateResourceBar(now)
         local okM, rawSubMax = pcall(UnitPowerMax, "player", info.subPowerType)
         if okC and okM and rawSubCur ~= nil and rawSubMax ~= nil then
           pcall(subBarStatusBar.SetMinMaxValues, subBarStatusBar, 0, rawSubMax)
-          pcall(subBarStatusBar.SetValue, subBarStatusBar, rawSubCur)
+          SetResBarSmooth(subBarStatusBar, rawSubCur, snapInstant)
           if info.subLabelPrefix then
             pcall(leftText.SetFormattedText, leftText, "%s: %d", info.subLabelPrefix, rawSubCur)
           end
@@ -536,6 +556,8 @@ function SpArc:UpdateResourceBar(now)
       subBarFill:Hide()
     end
   else
+    local snapInstant = resFrame._snapNextValue and true or false
+    resFrame._snapNextValue = false
     for i = 1, MAX_PIPS do
       pipFrames[i]:Hide()
     end
@@ -549,7 +571,7 @@ function SpArc:UpdateResourceBar(now)
     local curV = math.max(0, math.min(maxV, info.cur or 0))
     barStatusBar:SetStatusBarColor(info.r or 0.56, info.g or 0.20, info.b or 0.92, 0.96)
     barStatusBar:SetMinMaxValues(0, maxV)
-    barStatusBar:SetValue(curV)
+    SetResBarSmooth(barStatusBar, curV, snapInstant)
 
     -- In WoW 12.x (Midnight), UnitPower returns Secret Values on Focus / Insanity / Astral Power / Rage.
     -- Passing rawCur and rawMax directly to C++ StatusBar and FontString:SetFormattedText renders exact live values!
@@ -558,7 +580,7 @@ function SpArc:UpdateResourceBar(now)
       local okM, rawMax = pcall(UnitPowerMax, "player", info.powerType)
       if okC and okM and rawCur ~= nil and rawMax ~= nil then
         pcall(barStatusBar.SetMinMaxValues, barStatusBar, 0, rawMax)
-        pcall(barStatusBar.SetValue, barStatusBar, rawCur)
+        SetResBarSmooth(barStatusBar, rawCur, snapInstant)
         pcall(rightText.SetFormattedText, rightText, "%d / %d", rawCur, rawMax)
       end
     end
@@ -585,7 +607,20 @@ function SpArc:UpdateResourceBar(now)
     SpArc:RecordModuleTick("ResourceBar", info.mode or "BAR")
   end
 
-  resFrame:Show()
+  if not resFrame:IsShown() then
+    resFrame:Show()
+  end
+  if resFrame._fadeInStart then
+    local elapsed = now - resFrame._fadeInStart
+    if elapsed >= 0 and elapsed < 0.15 then
+      resFrame:SetAlpha(math.max(0.08, elapsed / 0.15))
+    else
+      resFrame._fadeInStart = nil
+      resFrame:SetAlpha(1.0)
+    end
+  else
+    resFrame:SetAlpha(1.0)
+  end
 end
 
 SpArc:ApplyResourceBarLayout()

@@ -1098,6 +1098,16 @@ function SpArc:CreateDefaultBottomCloneSpec()
   }
 end
 
+local UF_SNAPSHOT_KEYS = {
+  "ufWidth", "ufHeight", "ufPortraitSize", "ufFontSize", "ufTargetCastHeight", "ufOocAlpha",
+  "ufPortraitStyle", "ufColorMode",
+  "ufPlayerX", "ufPlayerY", "ufTargetX", "ufTargetY", "ufTargetCastX", "ufTargetCastY",
+  "ufToTX", "ufToTY", "ufFocusX", "ufFocusY", "ufPetX", "ufPetY",
+  "ufPartyX", "ufPartyY", "ufBossX", "ufBossY",
+  "ufVisAlways", "ufVisCombat", "ufVisTarget", "ufVisHurt",
+  "ufVisInstance", "ufVisGroup", "ufVisOocOnly", "ufVisHideMounted",
+}
+
 local function CloneUFClonesList(srcList)
   if type(srcList) ~= "table" then return nil end
   local out = {}
@@ -1111,6 +1121,31 @@ local function CloneUFClonesList(srcList)
     end
   end
   return out
+end
+
+function SpArc:SaveUserUFSnapshot(vis)
+  if type(vis) ~= "table" then return end
+  local snap = {}
+  for _, k in ipairs(UF_SNAPSHOT_KEYS) do
+    snap[k] = vis[k]
+  end
+  snap.ufClones = CloneUFClonesList(vis.ufClones or {})
+  vis.ufSavedCustomSnapshot = snap
+end
+
+function SpArc:RestoreUserUFSnapshot(vis)
+  if type(vis) ~= "table" or type(vis.ufSavedCustomSnapshot) ~= "table" then return false end
+  local snap = vis.ufSavedCustomSnapshot
+  for _, k in ipairs(UF_SNAPSHOT_KEYS) do
+    if snap[k] ~= nil then
+      vis[k] = snap[k]
+    end
+  end
+  if type(snap.ufClones) == "table" then
+    vis.ufClones = CloneUFClonesList(snap.ufClones)
+  end
+  vis.ufLayoutPreset = "CUSTOM"
+  return true
 end
 
 local function EnsureUFClonesAndVisMigration(vis)
@@ -1144,6 +1179,17 @@ local function CloneVisualTable(src, keepExplicitInteract)
     end
     if type(src.ufClones) == "table" then
       dst.ufClones = CloneUFClonesList(src.ufClones)
+    end
+    if type(src.ufSavedCustomSnapshot) == "table" then
+      local snapCopy = {}
+      for sk, sv in pairs(src.ufSavedCustomSnapshot) do
+        if sk == "ufClones" and type(sv) == "table" then
+          snapCopy.ufClones = CloneUFClonesList(sv)
+        elseif type(sv) ~= "table" then
+          snapCopy[sk] = sv
+        end
+      end
+      dst.ufSavedCustomSnapshot = snapCopy
     end
   end
   if not keepExplicitInteract or dst.camInteractKey == nil then
@@ -1475,6 +1521,73 @@ function SpArc:EnsureDB(forceReinit)
       end
     end
     db._smartTabDefaultOffV1 = true
+  end
+  if not db._restoredPriestUFLayoutV2911 then
+    local pTarget = db.profiles and db.profiles["Ньарлатхотеп - Пиратская Бухта"]
+    if type(pTarget) == "table" and type(pTarget.visual) == "table" then
+      local pv = pTarget.visual
+      pv.ufWidth = 200
+      pv.ufHeight = 40
+      pv.ufPortraitSize = 48
+      pv.ufFontSize = 12
+      pv.ufTargetCastHeight = 16
+      pv.ufOocAlpha = 0.85
+      pv.ufPortraitStyle = "CIRCLE"
+      pv.ufColorMode = "CLASS"
+      pv.ufPlayerX, pv.ufPlayerY = -111, -205
+      pv.ufTargetX, pv.ufTargetY = 109, 250
+      pv.ufTargetCastX, pv.ufTargetCastY = 87, 212
+      pv.ufToTX, pv.ufToTY = 266, 180
+      pv.ufFocusX, pv.ufFocusY = -234, -168
+      pv.ufPetX, pv.ufPetY = -315, -283
+      pv.ufPartyX, pv.ufPartyY = -457, 66
+      pv.ufBossX, pv.ufBossY = 508, -50
+      pv.ufVisAlways = false
+      pv.ufVisCombat = true
+      pv.ufVisTarget = true
+      pv.ufVisHurt = true
+      pv.ufVisInstance = false
+      pv.ufVisGroup = false
+      pv.ufVisOocOnly = false
+      pv.ufVisHideMounted = true
+      pv.ufClones = {
+        {
+          enabled = true,
+          unit = "player",
+          x = -3,
+          y = -578,
+          width = 452,
+          height = 25,
+          portraitStyle = "NONE",
+          portraitSide = "LEFT",
+          colorMode = "CLASS",
+          hpTextMode = "PERCENT",
+          showName = false,
+          showPower = false,
+          showAuras = false,
+          clickThrough = true,
+          fontSize = 10,
+          alpha = 0.90,
+          visAlways = true,
+          visCombat = false,
+          visTarget = true,
+          visHurt = true,
+          visInstance = true,
+          visGroup = false,
+          visOocOnly = true,
+          visHideMounted = true,
+        },
+      }
+      pv.ufLayoutPreset = "CUSTOM"
+      SpArc:SaveUserUFSnapshot(pv)
+    end
+    for _, pObj in pairs(db.profiles or {}) do
+      if type(pObj) == "table" and type(pObj.visual) == "table" and type(pObj.visual.ufSavedCustomSnapshot) ~= "table" then
+        pObj.visual.ufLayoutPreset = pObj.visual.ufLayoutPreset or "CUSTOM"
+        SpArc:SaveUserUFSnapshot(pObj.visual)
+      end
+    end
+    db._restoredPriestUFLayoutV2911 = true
   end
   cachedDB = db
   SpArc:ApplyGlobalFonts()

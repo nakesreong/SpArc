@@ -1,19 +1,9 @@
 ---------------------------------------------------------------------------------------
---  SpArc/UnitFramesUI.lua — Module 12 Control Center Studio, Bartender4-Style
---                           Visibility Checkboxes, Clone Constructor & 1-Click
---                           Dynamic HUD Layout Presets
+--  SpArc/UnitFramesUI.lua — Module 12 Control Center Studio (Spacious 3-Subtab Design)
+--                           1. Appearance & Active UnitFrames
+--                           2. Bartender4-Style Auto-Hide (Dynamic HUD)
+--                           3. Multi-Instance Clone Studio (Up to 8 Independent Bars)
 --  Authors: Gemini (Tiger) & Anya (5cr3am1ng5oul)
----------------------------------------------------------------------------------------
---  @module UnitFramesUI
---  @responsibility
---    1. Builds `/sparc` -> Tab 12 ("Юнитфреймы") with two clean sub-tabs:
---         - Sub-Tab 1: Main UnitFrame Suite, Bartender4-style visibility checkboxes,
---                      and 1-Click Dynamic HUD Layout Presets ("Bottom + Center",
---                      "Side + Center", "Classic Static").
---         - Sub-Tab 2: Multi-Instance Clone Studio (`ufClones[1..8]`) with per-clone
---                      unit, portrait, HP text, bar color, click-through, geometry,
---                      and independent visibility checkboxes.
---    2. Refreshes all localized labels, active pill highlights, and clone controls.
 ---------------------------------------------------------------------------------------
 local _G = _G
 local SpArc = _G.SpArc
@@ -60,20 +50,28 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     return list[selectedCloneIdx], selectedCloneIdx
   end
 
+  local function MarkUserCustomAndSnapshot()
+    local db = SpArc:EnsureDB()
+    db.visual.ufLayoutPreset = "CUSTOM"
+    if SpArc.SaveUserUFSnapshot then
+      SpArc:SaveUserUFSnapshot(db.visual)
+    end
+  end
+
   -- Row 1: Title
   ui.m12Title = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  ApplyCyrFont(ui.m12Title, 15)
+  ApplyCyrFont(ui.m12Title, 16)
   ui.m12Title:SetPoint("TOPLEFT", 0, 0)
   ui.m12Title:SetTextColor(1, 0.85, 0.25, 1)
 
-  -- Row 2: Master Enable + Edit Mode + 1-Click Dynamic HUD Layout Presets
-  local cMaster = CreateElvCheck(page, "MOD_ENABLE", "enableUnitFrames", 0, -22, true, false, function()
+  -- Row 2: Master Enable + Edit Mode + Non-Destructive Layout Presets ("★ Моя раскладка" first!)
+  local cMaster = CreateElvCheck(page, "MOD_ENABLE", "enableUnitFrames", 0, -26, true, false, function()
     SpArc:ApplyUnitFramesSettings()
   end)
-  cMaster:SetWidth(112)
+  cMaster:SetWidth(116)
 
-  ui.m12EditPosBtn = CreateElvButton(page, 198, 22, "")
-  ui.m12EditPosBtn:SetPoint("LEFT", cMaster, "RIGHT", 4, 0)
+  ui.m12EditPosBtn = CreateElvButton(page, 212, 26, "")
+  ui.m12EditPosBtn:SetPoint("LEFT", cMaster, "RIGHT", 6, 0)
   ui.m12EditPosBtn:SetScript("OnClick", function()
     if SpArc.ToggleEditMode then
       SpArc:ToggleEditMode()
@@ -85,14 +83,15 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
 
   ui.m12LayoutBtns = {}
   local layoutSpecs = {
-    { key = "BOTTOM_DYNAMIC", lKey = "M12_LAYOUT_BOTTOM", w = 172 },
-    { key = "SIDE_DYNAMIC",   lKey = "M12_LAYOUT_SIDE",   w = 172 },
+    { key = "CUSTOM",         lKey = "M12_LAYOUT_CUSTOM", w = 158 },
+    { key = "BOTTOM_DYNAMIC", lKey = "M12_LAYOUT_BOTTOM", w = 166 },
+    { key = "SIDE_DYNAMIC",   lKey = "M12_LAYOUT_SIDE",   w = 164 },
     { key = "CLASSIC_STATIC", lKey = "M12_LAYOUT_STATIC", w = 142 },
   }
   local prevAnchor = ui.m12EditPosBtn
   for _, ls in ipairs(layoutSpecs) do
-    local b = CreateElvButton(page, ls.w, 22, "")
-    b:SetPoint("LEFT", prevAnchor, "RIGHT", 5, 0)
+    local b = CreateElvButton(page, ls.w, 26, "")
+    b:SetPoint("LEFT", prevAnchor, "RIGHT", 6, 0)
     b.presetKey = ls.key
     b.lKey = ls.lKey
     b:SetScript("OnClick", function()
@@ -100,7 +99,9 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
       if SpArc.ApplyDynamicHUDLayoutPreset then
         SpArc:ApplyDynamicHUDLayoutPreset(ls.key)
       end
-      print(string.format(SpArc:L("MSG_LAYOUT_APPLIED"), SpArc:L(ls.lKey)))
+      if ls.key ~= "CUSTOM" then
+        print(string.format(SpArc:L("MSG_LAYOUT_APPLIED"), SpArc:L(ls.lKey)))
+      end
       if controlFrame and controlFrame.RefreshUI then
         controlFrame:RefreshUI()
       else
@@ -111,64 +112,94 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     prevAnchor = b
   end
 
-  -- Row 3: Sub-Tab Selector Bar ("1. Main Suite & Visibility" | "2. Frame Clones & Extra Bars")
-  ui.m12TabMainBtn = CreateElvButton(page, 402, 24, "")
-  ui.m12TabMainBtn:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -50)
+  -- Row 3: Spacious 3-Subtab Selector Bar
+  ui.m12TabMainBtn = CreateElvButton(page, 322, 28, "")
+  ui.m12TabMainBtn:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -60)
   ui.m12TabMainBtn:SetScript("OnClick", function()
     activeSubTab = 1
     SpArc:RefreshUnitFramesPage(ui)
   end)
 
-  ui.m12TabClonesBtn = CreateElvButton(page, 406, 24, "")
-  ui.m12TabClonesBtn:SetPoint("LEFT", ui.m12TabMainBtn, "RIGHT", 8, 0)
-  ui.m12TabClonesBtn:SetScript("OnClick", function()
+  ui.m12TabVisBtn = CreateElvButton(page, 322, 28, "")
+  ui.m12TabVisBtn:SetPoint("LEFT", ui.m12TabMainBtn, "RIGHT", 10, 0)
+  ui.m12TabVisBtn:SetScript("OnClick", function()
     activeSubTab = 2
     SpArc:RefreshUnitFramesPage(ui)
   end)
 
+  ui.m12TabClonesBtn = CreateElvButton(page, 324, 28, "")
+  ui.m12TabClonesBtn:SetPoint("LEFT", ui.m12TabVisBtn, "RIGHT", 10, 0)
+  ui.m12TabClonesBtn:SetScript("OnClick", function()
+    activeSubTab = 3
+    SpArc:RefreshUnitFramesPage(ui)
+  end)
+
   local subPageMain = CreateFrame("Frame", nil, page)
-  subPageMain:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -82)
+  subPageMain:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -100)
   subPageMain:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
   ui.m12SubPageMain = subPageMain
 
+  local subPageVis = CreateFrame("Frame", nil, page)
+  subPageVis:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -100)
+  subPageVis:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
+  subPageVis:Hide()
+  ui.m12SubPageVis = subPageVis
+
   local subPageClones = CreateFrame("Frame", nil, page)
-  subPageClones:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -82)
+  subPageClones:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -100)
   subPageClones:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
   subPageClones:Hide()
   ui.m12SubPageClones = subPageClones
 
-  -------------------------------------------------------------------------------------
-  -- SUB-TAB 1: MAIN SUITE, BARTENDER VISIBILITY CHECKBOXES & DIMENSIONS
-  -------------------------------------------------------------------------------------
-  local grpStyle = RegisterGroupBox(subPageMain, "M12_GRP_STYLE", 0, 0, 640, 182)
+  local function AddUFCheck(parentBox, labelKey, dbKey, x, y, w)
+    local c = CreateElvCheck(parentBox, labelKey, dbKey, x, y, false, false, function()
+      MarkUserCustomAndSnapshot()
+      SpArc:ApplyUnitFramesSettings()
+    end)
+    c:SetWidth(w or 300)
+    return c
+  end
 
-  ui.m12PortLbl = grpStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12PortLbl, 11)
-  ui.m12PortLbl:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 16, -13)
+  local function AddUFSlider(parentBox, labelKey, dbKey, minV, maxV, stepV, x, y, width)
+    return CreateElvSlider(parentBox, labelKey, dbKey, minV, maxV, stepV, x, y, width, function()
+      MarkUserCustomAndSnapshot()
+      SpArc:ApplyUnitFramesSettings()
+    end)
+  end
+
+  -------------------------------------------------------------------------------------
+  -- SUB-TAB 1: APPEARANCE, DIMENSIONS & ACTIVE UNITFRAMES (CALM & AIRY)
+  -------------------------------------------------------------------------------------
+  local grpStyle = RegisterGroupBox(subPageMain, "M12_GRP_STYLE", 0, 0, 640, 268)
+
+  ui.m12PortLbl = grpStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12PortLbl, 12)
+  ui.m12PortLbl:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 22, -18)
   ui.m12PortLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12PortBtns = {}
   local portModes = {
-    { key = "CIRCLE", lKey = "M12_PORT_CIRCLE", w = 165, x = 104 },
-    { key = "SQUARE", lKey = "M12_PORT_SQUARE", w = 135, x = 274 },
-    { key = "NONE",   lKey = "M12_PORT_NONE",   w = 130, x = 414 },
+    { key = "CIRCLE", lKey = "M12_PORT_CIRCLE", w = 185, x = 132 },
+    { key = "SQUARE", lKey = "M12_PORT_SQUARE", w = 165, x = 325 },
+    { key = "NONE",   lKey = "M12_PORT_NONE",   w = 160, x = 498 },
   }
   for _, pm in ipairs(portModes) do
-    local b = CreateElvButton(grpStyle, pm.w, 21, "")
-    b:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", pm.x, -9)
+    local b = CreateElvButton(grpStyle, pm.w, 25, "")
+    b:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", pm.x, -13)
     b.modeKey = pm.key
     b.lKey = pm.lKey
     b:SetScript("OnClick", function()
       local db = SpArc:EnsureDB()
       db.visual.ufPortraitStyle = pm.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12PortBtns[#ui.m12PortBtns + 1] = b
   end
 
-  ui.m12DisableElvBtn = CreateElvButton(grpStyle, 220, 21, "")
-  ui.m12DisableElvBtn:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 580, -9)
+  ui.m12DisableElvBtn = CreateElvButton(grpStyle, 236, 25, "")
+  ui.m12DisableElvBtn:SetPoint("TOPRIGHT", grpStyle, "TOPRIGHT", -22, -13)
   ui.m12DisableElvBtn:SetScript("OnClick", function()
     if _G.ElvUI then
       local okE, E = pcall(_G.unpack, _G.ElvUI)
@@ -179,89 +210,100 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     end
   end)
 
-  ui.m12ColLbl = grpStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12ColLbl, 11)
-  ui.m12ColLbl:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 16, -38)
+  ui.m12ColLbl = grpStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12ColLbl, 12)
+  ui.m12ColLbl:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 22, -52)
   ui.m12ColLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12ColBtns = {}
   local colModes = {
-    { key = "CLASS",    lKey = "M12_COLOR_CLASS", w = 180, x = 104 },
-    { key = "DARK",     lKey = "M12_COLOR_DARK",  w = 155, x = 289 },
-    { key = "GRADIENT", lKey = "M12_COLOR_GRAD",  w = 140, x = 449 },
+    { key = "CLASS",    lKey = "M12_COLOR_CLASS", w = 210, x = 132 },
+    { key = "DARK",     lKey = "M12_COLOR_DARK",  w = 185, x = 350 },
+    { key = "GRADIENT", lKey = "M12_COLOR_GRAD",  w = 175, x = 543 },
   }
   for _, cm in ipairs(colModes) do
-    local b = CreateElvButton(grpStyle, cm.w, 21, "")
-    b:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", cm.x, -34)
+    local b = CreateElvButton(grpStyle, cm.w, 25, "")
+    b:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", cm.x, -47)
     b.modeKey = cm.key
     b.lKey = cm.lKey
     b:SetScript("OnClick", function()
       local db = SpArc:EnsureDB()
       db.visual.ufColorMode = cm.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12ColBtns[#ui.m12ColBtns + 1] = b
   end
 
-  local function AddUFCheck(parentBox, labelKey, dbKey, x, y, w)
-    local c = CreateElvCheck(parentBox, labelKey, dbKey, x, y, false, false, function()
-      local db = SpArc:EnsureDB()
-      db.visual.ufLayoutPreset = "CUSTOM"
-      SpArc:ApplyUnitFramesSettings()
-    end)
-    c:SetWidth(w or 255)
-    return c
-  end
+  local styleSep = grpStyle:CreateTexture(nil, "ARTWORK")
+  styleSep:SetHeight(1)
+  styleSep:SetPoint("TOPLEFT", grpStyle, "TOPLEFT", 22, -84)
+  styleSep:SetPoint("TOPRIGHT", grpStyle, "TOPRIGHT", -22, -84)
+  styleSep:SetColorTexture(0.20, 0.20, 0.28, 0.9)
 
-  AddUFCheck(grpStyle, "CK_UF_POWER",          "ufShowPowerBar",      16,  -62, 255)
-  AddUFCheck(grpStyle, "CK_UF_TGT_CAST",       "ufShowTargetCastbar", 282, -62, 255)
-  AddUFCheck(grpStyle, "CK_UF_TGT_AURAS",      "ufShowTargetAuras",   548, -62, 255)
+  AddUFSlider(grpStyle, "SL_UF_WIDTH",     "ufWidth",            120, 280, 2,    16,  -98,  190)
+  AddUFSlider(grpStyle, "SL_UF_HEIGHT",    "ufHeight",           18,  56,  1,    224, -98,  190)
+  AddUFSlider(grpStyle, "SL_UF_PORT_SIZE", "ufPortraitSize",     32,  76,  2,    432, -98,  190)
 
-  AddUFCheck(grpStyle, "CK_UF_TOT",            "ufShowToT",           16,  -86, 255)
-  AddUFCheck(grpStyle, "CK_UF_FOCUS",          "ufShowFocus",         282, -86, 255)
-  AddUFCheck(grpStyle, "CK_UF_PET",            "ufShowPet",           548, -86, 255)
+  AddUFSlider(grpStyle, "SL_UF_FONT_SIZE", "ufFontSize",         8,   18,  1,    16,  -170, 190)
+  AddUFSlider(grpStyle, "SL_UF_CAST_H",    "ufTargetCastHeight", 10,  28,  1,    224, -170, 190)
+  AddUFSlider(grpStyle, "SL_UF_OOC_ALPHA", "ufOocAlpha",         0.20, 1.00, 0.05, 432, -170, 190)
 
-  AddUFCheck(grpStyle, "CK_UF_PARTY",          "ufShowParty",         16,  -110, 255)
-  AddUFCheck(grpStyle, "CK_UF_BOSS",           "ufShowBoss",          282, -110, 255)
-  AddUFCheck(grpStyle, "CK_UF_HIDE_BLIZZ",     "ufHideBlizzard",      548, -110, 255)
+  -- Card 2: Active UnitFrames & Aura Indicators (Generous 36px Row Spacing!)
+  local grpFrames = RegisterGroupBox(subPageMain, "M12_GRP_FRAMES", 0, -288, 640, 192)
+  AddUFCheck(grpFrames, "CK_UF_TOT",            "ufShowToT",           22,  -16, 305)
+  AddUFCheck(grpFrames, "CK_UF_FOCUS",          "ufShowFocus",         348, -16, 305)
+  AddUFCheck(grpFrames, "CK_UF_PET",            "ufShowPet",           674, -16, 295)
 
-  AddUFCheck(grpStyle, "CK_UF_PLAYER_DEBUFFS", "ufShowPlayerDebuffs", 16,  -134, 255)
-  AddUFCheck(grpStyle, "CK_UF_PARTY_DEBUFFS",  "ufShowPartyDebuffs",  282, -134, 255)
-  AddUFCheck(grpStyle, "CK_UF_BOSS_AURAS",     "ufShowBossAuras",     548, -134, 255)
+  AddUFCheck(grpFrames, "CK_UF_PARTY",          "ufShowParty",         22,  -54, 305)
+  AddUFCheck(grpFrames, "CK_UF_BOSS",           "ufShowBoss",          348, -54, 305)
+  AddUFCheck(grpFrames, "CK_UF_HIDE_BLIZZ",     "ufHideBlizzard",      674, -54, 295)
 
-  -- Group 2: Bartender4-Style Visibility Checkboxes for Main Suite
-  local grpVis = RegisterGroupBox(subPageMain, "M12_GRP_VIS", 0, -192, 640, 108)
-  AddUFCheck(grpVis, "CK_VIS_COMBAT",   "ufVisCombat",      16,  -10, 255)
-  AddUFCheck(grpVis, "CK_VIS_TARGET",   "ufVisTarget",      282, -10, 255)
-  AddUFCheck(grpVis, "CK_VIS_HURT",     "ufVisHurt",        548, -10, 255)
+  AddUFCheck(grpFrames, "CK_UF_POWER",          "ufShowPowerBar",      22,  -92, 305)
+  AddUFCheck(grpFrames, "CK_UF_TGT_CAST",       "ufShowTargetCastbar", 348, -92, 305)
+  AddUFCheck(grpFrames, "CK_UF_TGT_AURAS",      "ufShowTargetAuras",   674, -92, 295)
 
-  AddUFCheck(grpVis, "CK_VIS_INST",     "ufVisInstance",    16,  -35, 255)
-  AddUFCheck(grpVis, "CK_VIS_GROUP",    "ufVisGroup",       282, -35, 255)
-  AddUFCheck(grpVis, "CK_VIS_ALWAYS",   "ufVisAlways",      548, -35, 255)
-
-  AddUFCheck(grpVis, "CK_VIS_OOC_ONLY", "ufVisOocOnly",     16,  -60, 255)
-  AddUFCheck(grpVis, "CK_VIS_MOUNT",    "ufVisHideMounted", 282, -60, 320)
-
-  -- Group 3: Main Suite Geometry & Opacity Sliders
-  local grpGeo = RegisterGroupBox(subPageMain, "M12_GRP_GEO", 0, -310, 640, 158)
-  CreateElvSlider(grpGeo, "SL_UF_WIDTH",     "ufWidth",            120, 280, 2,    16,  -10, 190, function() SpArc:ApplyUnitFramesSettings() end)
-  CreateElvSlider(grpGeo, "SL_UF_HEIGHT",    "ufHeight",           18,  48,  1,    224, -10, 190, function() SpArc:ApplyUnitFramesSettings() end)
-  CreateElvSlider(grpGeo, "SL_UF_PORT_SIZE", "ufPortraitSize",     32,  76,  2,    432, -10, 190, function() SpArc:ApplyUnitFramesSettings() end)
-
-  CreateElvSlider(grpGeo, "SL_UF_FONT_SIZE", "ufFontSize",         8,   16,  1,    16,  -68, 190, function() SpArc:ApplyUnitFramesSettings() end)
-  CreateElvSlider(grpGeo, "SL_UF_CAST_H",    "ufTargetCastHeight", 10,  28,  1,    224, -68, 190, function() SpArc:ApplyUnitFramesSettings() end)
-  CreateElvSlider(grpGeo, "SL_UF_OOC_ALPHA", "ufOocAlpha",         0.20, 1.00, 0.05, 432, -68, 190, function() SpArc:ApplyUnitFramesSettings() end)
+  AddUFCheck(grpFrames, "CK_UF_PLAYER_DEBUFFS", "ufShowPlayerDebuffs", 22,  -130, 305)
+  AddUFCheck(grpFrames, "CK_UF_PARTY_DEBUFFS",  "ufShowPartyDebuffs",  348, -130, 305)
+  AddUFCheck(grpFrames, "CK_UF_BOSS_AURAS",     "ufShowBossAuras",     674, -130, 295)
 
   -------------------------------------------------------------------------------------
-  -- SUB-TAB 2: CLONE STUDIO (MULTI-INSTANCE UNITFRAMES & DYNAMIC HUD BARS)
+  -- SUB-TAB 2: DEDICATED BARTENDER4-STYLE AUTO-HIDE (DYNAMIC HUD)
+  -------------------------------------------------------------------------------------
+  local grpVisShow = RegisterGroupBox(subPageVis, "M12_GRP_VIS_SHOW", 0, 0, 640, 198)
+
+  ui.m12VisHintTxt = grpVisShow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12VisHintTxt, 12)
+  ui.m12VisHintTxt:SetPoint("TOPLEFT", grpVisShow, "TOPLEFT", 22, -14)
+  ui.m12VisHintTxt:SetPoint("TOPRIGHT", grpVisShow, "TOPRIGHT", -22, -14)
+  ui.m12VisHintTxt:SetJustifyH("LEFT")
+  ui.m12VisHintTxt:SetTextColor(0.76, 0.84, 0.96, 1)
+
+  AddUFCheck(grpVisShow, "CK_VIS_COMBAT", "ufVisCombat",   24,  -52, 440)
+  AddUFCheck(grpVisShow, "CK_VIS_TARGET", "ufVisTarget",   506, -52, 440)
+
+  AddUFCheck(grpVisShow, "CK_VIS_HURT",   "ufVisHurt",     24,  -94, 440)
+  AddUFCheck(grpVisShow, "CK_VIS_INST",   "ufVisInstance", 506, -94, 440)
+
+  AddUFCheck(grpVisShow, "CK_VIS_GROUP",  "ufVisGroup",    24,  -136, 440)
+  AddUFCheck(grpVisShow, "CK_VIS_ALWAYS", "ufVisAlways",   506, -136, 440)
+
+  local grpVisRules = RegisterGroupBox(subPageVis, "M12_GRP_VIS_RULES", 0, -218, 640, 166)
+  AddUFCheck(grpVisRules, "CK_VIS_MOUNT",    "ufVisHideMounted", 24,  -18, 440)
+  AddUFCheck(grpVisRules, "CK_VIS_OOC_ONLY", "ufVisOocOnly",     506, -18, 440)
+
+  AddUFSlider(grpVisRules, "SL_UF_OOC_ALPHA", "ufOocAlpha", 0.20, 1.00, 0.05, 22, -68, 280)
+
+  -------------------------------------------------------------------------------------
+  -- SUB-TAB 3: SPACIOUS CLONE STUDIO (MULTI-INSTANCE UNITFRAMES & EXTRA BARS)
   -------------------------------------------------------------------------------------
   ui.m12CloneChecks = {}
   ui.m12CloneSliders = {}
 
   local function CreateCloneCheck(parentBox, labelKey, fieldKey, x, y, w, defaultBool, isMasterStyle)
     local btn = CreateFrame("Button", nil, parentBox)
-    btn:SetSize(w or 245, 22)
+    btn:SetSize(w or 290, 24)
     btn:SetPoint("TOPLEFT", parentBox, "TOPLEFT", x, y)
 
     local box = CreateFrame("Frame", nil, btn, "BackdropTemplate")
@@ -280,8 +322,8 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     btn.fill = fill
 
     local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ApplyCyrFont(txt, 11)
-    txt:SetPoint("LEFT", box, "RIGHT", 7, 0)
+    ApplyCyrFont(txt, 12)
+    txt:SetPoint("LEFT", box, "RIGHT", 8, 0)
     txt:SetPoint("RIGHT", btn, "RIGHT", -2, 0)
     txt:SetJustifyH("LEFT")
     txt:SetWordWrap(false)
@@ -316,8 +358,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
       if not cs then return end
       local newVal = not self._checked
       cs[self.fieldKey] = newVal
-      local db = SpArc:EnsureDB()
-      db.visual.ufLayoutPreset = "CUSTOM"
+      MarkUserCustomAndSnapshot()
       self:UpdateVisual(newVal)
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
@@ -328,20 +369,20 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
   end
 
   local function CreateCloneSlider(parentBox, labelKey, fieldKey, minV, maxV, stepV, colIdx, y, fallbackFn)
-    local sWidth = 244
-    local x = (colIdx == 1 and 16) or (colIdx == 2 and 286) or 556
+    local sWidth = 292
+    local x = (colIdx == 1 and 22) or (colIdx == 2 and 348) or 674
     local holder = CreateFrame("Frame", nil, parentBox)
-    holder:SetSize(sWidth, 54)
+    holder:SetSize(sWidth, 56)
     holder:SetPoint("TOPLEFT", parentBox, "TOPLEFT", x, y)
 
     local title = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ApplyCyrFont(title, 11)
+    ApplyCyrFont(title, 12)
     title:SetPoint("TOP", holder, "TOP", 0, 0)
     title:SetTextColor(1.0, 0.82, 0.18, 1)
     holder.title = title
 
     local slider = CreateFrame("Slider", nil, holder, "BackdropTemplate")
-    slider:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -16)
+    slider:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -18)
     slider:SetSize(sWidth, 12)
     slider:SetOrientation("HORIZONTAL")
     slider:SetMinMaxValues(minV, maxV)
@@ -362,18 +403,18 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
 
     local minTxt = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     ApplyCyrFont(minTxt, 10)
-    minTxt:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -3)
+    minTxt:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -4)
     minTxt:SetTextColor(0.65, 0.65, 0.72, 1)
     minTxt:SetText(tostring(minV))
 
     local maxTxt = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     ApplyCyrFont(maxTxt, 10)
-    maxTxt:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", 0, -3)
+    maxTxt:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", 0, -4)
     maxTxt:SetTextColor(0.65, 0.65, 0.72, 1)
     maxTxt:SetText(tostring(maxV))
 
     local valBox = CreateFrame("Frame", nil, holder, "BackdropTemplate")
-    valBox:SetSize(66, 17)
+    valBox:SetSize(70, 18)
     valBox:SetPoint("TOP", slider, "BOTTOM", 0, -2)
     SetBackdropFlat(valBox, 0.04, 0.04, 0.06, 1.0, 0.24, 0.24, 0.32, 1.0)
 
@@ -420,6 +461,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
         local clamped = math.max(minV, math.min(maxV, typed))
         local rounded = math.floor((clamped / stepV) + 0.5) * stepV
         cs[fieldKey] = rounded
+        MarkUserCustomAndSnapshot()
         slider:SetValue(rounded)
         selfEdit:SetText(FormatVal(rounded))
         SpArc:ApplyUnitFramesSettings()
@@ -438,6 +480,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
       local cs = GetSelectedClone()
       if not cs or cs[fieldKey] == rounded then return end
       cs[fieldKey] = rounded
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
     end)
 
@@ -451,36 +494,37 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     return holder
   end
 
-  -- Clone Group 1: Preset Adders & Clone Selector Pills
-  local grpClList = RegisterGroupBox(subPageClones, "M12_CL_GRP_LIST", 0, 0, 640, 82)
+  -- Clone Card 1: Preset Adders & Clone Selector Pills
+  local grpClList = RegisterGroupBox(subPageClones, "M12_CL_GRP_LIST", 0, 0, 640, 96)
 
   local function AddCloneByKind(kind)
     local list = GetClonesTable()
     if #list >= MAX_UF_CLONES then return end
     list[#list + 1] = SpArc:CreateClonePresetSpec(kind)
     selectedCloneIdx = #list
+    MarkUserCustomAndSnapshot()
     SpArc:ApplyUnitFramesSettings()
     SpArc:RefreshUnitFramesPage(ui)
   end
 
-  ui.m12AddBottomBtn = CreateElvButton(grpClList, 176, 22, "")
-  ui.m12AddBottomBtn:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 14, -9)
+  ui.m12AddBottomBtn = CreateElvButton(grpClList, 200, 25, "")
+  ui.m12AddBottomBtn:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 18, -11)
   ui.m12AddBottomBtn:SetScript("OnClick", function() AddCloneByKind("BOTTOM") end)
 
-  ui.m12AddSideBtn = CreateElvButton(grpClList, 170, 22, "")
-  ui.m12AddSideBtn:SetPoint("LEFT", ui.m12AddBottomBtn, "RIGHT", 5, 0)
+  ui.m12AddSideBtn = CreateElvButton(grpClList, 196, 25, "")
+  ui.m12AddSideBtn:SetPoint("LEFT", ui.m12AddBottomBtn, "RIGHT", 8, 0)
   ui.m12AddSideBtn:SetScript("OnClick", function() AddCloneByKind("SIDE") end)
 
-  ui.m12AddTargetBtn = CreateElvButton(grpClList, 132, 22, "")
-  ui.m12AddTargetBtn:SetPoint("LEFT", ui.m12AddSideBtn, "RIGHT", 5, 0)
+  ui.m12AddTargetBtn = CreateElvButton(grpClList, 165, 25, "")
+  ui.m12AddTargetBtn:SetPoint("LEFT", ui.m12AddSideBtn, "RIGHT", 8, 0)
   ui.m12AddTargetBtn:SetScript("OnClick", function() AddCloneByKind("TARGET") end)
 
-  ui.m12AddFocusBtn = CreateElvButton(grpClList, 136, 22, "")
-  ui.m12AddFocusBtn:SetPoint("LEFT", ui.m12AddTargetBtn, "RIGHT", 5, 0)
+  ui.m12AddFocusBtn = CreateElvButton(grpClList, 168, 25, "")
+  ui.m12AddFocusBtn:SetPoint("LEFT", ui.m12AddTargetBtn, "RIGHT", 8, 0)
   ui.m12AddFocusBtn:SetScript("OnClick", function() AddCloneByKind("FOCUS") end)
 
-  ui.m12DelCloneBtn = CreateElvButton(grpClList, 154, 22, "")
-  ui.m12DelCloneBtn:SetPoint("LEFT", ui.m12AddFocusBtn, "RIGHT", 6, 0)
+  ui.m12DelCloneBtn = CreateElvButton(grpClList, 185, 25, "")
+  ui.m12DelCloneBtn:SetPoint("TOPRIGHT", grpClList, "TOPRIGHT", -18, -11)
   ui.m12DelCloneBtn:SetScript("OnClick", function()
     local list = GetClonesTable()
     if #list == 0 then return end
@@ -490,6 +534,7 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
       if selectedCloneIdx > #list then
         selectedCloneIdx = math.max(1, #list)
       end
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end
@@ -498,8 +543,8 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
   ui.m12ClonePillBtns = {}
   for i = 1, MAX_UF_CLONES do
     local cIdx = i
-    local b = CreateElvButton(grpClList, 94, 22, "")
-    b:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 14 + (i - 1) * 99, -36)
+    local b = CreateElvButton(grpClList, 112, 25, "")
+    b:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 18 + (i - 1) * 119, -43)
     b:SetScript("OnClick", function()
       selectedCloneIdx = cIdx
       SpArc:RefreshUnitFramesPage(ui)
@@ -507,154 +552,158 @@ function SpArc:BuildUnitFramesPage(page, ui, helpers)
     ui.m12ClonePillBtns[i] = b
   end
 
-  ui.m12NoClonesTxt = grpClList:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12NoClonesTxt, 11)
-  ui.m12NoClonesTxt:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 16, -40)
+  ui.m12NoClonesTxt = grpClList:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12NoClonesTxt, 12)
+  ui.m12NoClonesTxt:SetPoint("TOPLEFT", grpClList, "TOPLEFT", 20, -46)
   ui.m12NoClonesTxt:SetTextColor(0.75, 0.78, 0.88, 1)
 
-  -- Clone Group 2: Unit, Portrait, Text Format, Color & Element Checkboxes
-  local grpClStyle = RegisterGroupBox(subPageClones, "M12_CL_GRP_STYLE", 0, -90, 640, 152)
+  -- Clone Card 2: Unit, Portrait, Text Format, Color & Element Checkboxes
+  local grpClStyle = RegisterGroupBox(subPageClones, "M12_CL_GRP_STYLE", 0, -108, 640, 174)
   ui.m12GrpClStyle = grpClStyle
 
-  ui.m12ClUnitLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12ClUnitLbl, 11)
-  ui.m12ClUnitLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 16, -12)
+  ui.m12ClUnitLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12ClUnitLbl, 12)
+  ui.m12ClUnitLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 20, -15)
   ui.m12ClUnitLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12ClUnitBtns = {}
   local unitOpts = {
-    { key = "player",       lKey = "M12_UNIT_PLAYER", w = 86, x = 86 },
-    { key = "target",       lKey = "M12_UNIT_TARGET", w = 86, x = 176 },
-    { key = "focus",        lKey = "M12_UNIT_FOCUS",  w = 86, x = 266 },
-    { key = "pet",          lKey = "M12_UNIT_PET",    w = 96, x = 356 },
-    { key = "targettarget", lKey = "M12_UNIT_TOT",    w = 98, x = 456 },
+    { key = "player",       lKey = "M12_UNIT_PLAYER", w = 98,  x = 104 },
+    { key = "target",       lKey = "M12_UNIT_TARGET", w = 98,  x = 208 },
+    { key = "focus",        lKey = "M12_UNIT_FOCUS",  w = 98,  x = 312 },
+    { key = "pet",          lKey = "M12_UNIT_PET",    w = 108, x = 416 },
+    { key = "targettarget", lKey = "M12_UNIT_TOT",    w = 114, x = 530 },
   }
   for _, uo in ipairs(unitOpts) do
-    local b = CreateElvButton(grpClStyle, uo.w, 20, "")
-    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", uo.x, -8)
+    local b = CreateElvButton(grpClStyle, uo.w, 23, "")
+    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", uo.x, -11)
     b.unitKey = uo.key
     b.lKey = uo.lKey
     b:SetScript("OnClick", function()
       local cs = GetSelectedClone()
       if not cs then return end
       cs.unit = uo.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12ClUnitBtns[#ui.m12ClUnitBtns + 1] = b
   end
 
-  CreateCloneCheck(grpClStyle, "CK_CL_ENABLE", "enabled", 590, -8, 210, true, true)
+  CreateCloneCheck(grpClStyle, "CK_CL_ENABLE", "enabled", 720, -11, 240, true, true)
 
-  ui.m12ClPortLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12ClPortLbl, 11)
-  ui.m12ClPortLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 16, -37)
+  ui.m12ClPortLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12ClPortLbl, 12)
+  ui.m12ClPortLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 20, -46)
   ui.m12ClPortLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12ClPortBtns = {}
   local clPortOpts = {
-    { key = "NONE",   lKey = "M12_PORT_NONE",   w = 112, x = 86 },
-    { key = "CIRCLE", lKey = "M12_PORT_CIRCLE", w = 122, x = 202 },
-    { key = "SQUARE", lKey = "M12_PORT_SQUARE", w = 112, x = 328 },
+    { key = "NONE",   lKey = "M12_PORT_NONE",   w = 132, x = 104 },
+    { key = "CIRCLE", lKey = "M12_PORT_CIRCLE", w = 142, x = 242 },
+    { key = "SQUARE", lKey = "M12_PORT_SQUARE", w = 132, x = 390 },
   }
   for _, po in ipairs(clPortOpts) do
-    local b = CreateElvButton(grpClStyle, po.w, 20, "")
-    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", po.x, -33)
+    local b = CreateElvButton(grpClStyle, po.w, 23, "")
+    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", po.x, -42)
     b.modeKey = po.key
     b.lKey = po.lKey
     b:SetScript("OnClick", function()
       local cs = GetSelectedClone()
       if not cs then return end
       cs.portraitStyle = po.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12ClPortBtns[#ui.m12ClPortBtns + 1] = b
   end
 
-  ui.m12ClTxtLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12ClTxtLbl, 11)
-  ui.m12ClTxtLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 452, -37)
+  ui.m12ClTxtLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12ClTxtLbl, 12)
+  ui.m12ClTxtLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 548, -46)
   ui.m12ClTxtLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12ClTxtBtns = {}
   local clTxtOpts = {
-    { key = "FULL",    lKey = "M12_TXT_FULL", w = 96, x = 524 },
-    { key = "PERCENT", lKey = "M12_TXT_PCT",  w = 88, x = 624 },
-    { key = "NONE",    lKey = "M12_TXT_NONE", w = 86, x = 716 },
+    { key = "FULL",    lKey = "M12_TXT_FULL", w = 114, x = 636 },
+    { key = "PERCENT", lKey = "M12_TXT_PCT",  w = 104, x = 756 },
+    { key = "NONE",    lKey = "M12_TXT_NONE", w = 102, x = 866 },
   }
   for _, txo in ipairs(clTxtOpts) do
-    local b = CreateElvButton(grpClStyle, txo.w, 20, "")
-    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", txo.x, -33)
+    local b = CreateElvButton(grpClStyle, txo.w, 23, "")
+    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", txo.x, -42)
     b.modeKey = txo.key
     b.lKey = txo.lKey
     b:SetScript("OnClick", function()
       local cs = GetSelectedClone()
       if not cs then return end
       cs.hpTextMode = txo.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12ClTxtBtns[#ui.m12ClTxtBtns + 1] = b
   end
 
-  ui.m12ClColLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  ApplyCyrFont(ui.m12ClColLbl, 11)
-  ui.m12ClColLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 16, -62)
+  ui.m12ClColLbl = grpClStyle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ApplyCyrFont(ui.m12ClColLbl, 12)
+  ui.m12ClColLbl:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", 20, -77)
   ui.m12ClColLbl:SetTextColor(1, 0.85, 0.25, 1)
 
   ui.m12ClColBtns = {}
   local clColOpts = {
-    { key = "CLASS",    lKey = "M12_COLOR_CLASS", w = 175, x = 86 },
-    { key = "DARK",     lKey = "M12_COLOR_DARK",  w = 150, x = 265 },
-    { key = "GRADIENT", lKey = "M12_COLOR_GRAD",  w = 135, x = 419 },
+    { key = "CLASS",    lKey = "M12_COLOR_CLASS", w = 195, x = 104 },
+    { key = "DARK",     lKey = "M12_COLOR_DARK",  w = 170, x = 305 },
+    { key = "GRADIENT", lKey = "M12_COLOR_GRAD",  w = 160, x = 481 },
   }
   for _, co in ipairs(clColOpts) do
-    local b = CreateElvButton(grpClStyle, co.w, 20, "")
-    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", co.x, -58)
+    local b = CreateElvButton(grpClStyle, co.w, 23, "")
+    b:SetPoint("TOPLEFT", grpClStyle, "TOPLEFT", co.x, -73)
     b.modeKey = co.key
     b.lKey = co.lKey
     b:SetScript("OnClick", function()
       local cs = GetSelectedClone()
       if not cs then return end
       cs.colorMode = co.key
+      MarkUserCustomAndSnapshot()
       SpArc:ApplyUnitFramesSettings()
       SpArc:RefreshUnitFramesPage(ui)
     end)
     ui.m12ClColBtns[#ui.m12ClColBtns + 1] = b
   end
 
-  CreateCloneCheck(grpClStyle, "CK_CL_CLICKTHRU", "clickThrough", 16,  -88, 220, false, false)
-  CreateCloneCheck(grpClStyle, "CK_CL_POWER",     "showPower",    244, -88, 175, false, false)
-  CreateCloneCheck(grpClStyle, "CK_CL_NAME",      "showName",     426, -88, 175, false, false)
-  CreateCloneCheck(grpClStyle, "CK_CL_AURAS",     "showAuras",    608, -88, 195, false, false)
+  CreateCloneCheck(grpClStyle, "CK_CL_CLICKTHRU", "clickThrough", 20,  -112, 265, false, false)
+  CreateCloneCheck(grpClStyle, "CK_CL_POWER",     "showPower",    298, -112, 215, false, false)
+  CreateCloneCheck(grpClStyle, "CK_CL_NAME",      "showName",     524, -112, 215, false, false)
+  CreateCloneCheck(grpClStyle, "CK_CL_AURAS",     "showAuras",    748, -112, 220, false, false)
 
-  -- Clone Group 3: Independent Bartender4-Style Visibility Checkboxes for Selected Clone
-  local grpClVis = RegisterGroupBox(subPageClones, "M12_CL_GRP_VIS", 0, -250, 640, 108)
+  -- Clone Card 3: Independent Bartender4-Style Visibility Checkboxes
+  local grpClVis = RegisterGroupBox(subPageClones, "M12_CL_GRP_VIS", 0, -294, 640, 128)
   ui.m12GrpClVis = grpClVis
-  CreateCloneCheck(grpClVis, "CK_VIS_COMBAT",   "visCombat",      16,  -10, 255, false, false)
-  CreateCloneCheck(grpClVis, "CK_VIS_TARGET",   "visTarget",      282, -10, 255, false, false)
-  CreateCloneCheck(grpClVis, "CK_VIS_HURT",     "visHurt",        548, -10, 255, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_COMBAT",   "visCombat",      20,  -12, 305, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_TARGET",   "visTarget",      348, -12, 305, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_HURT",     "visHurt",        674, -12, 295, false, false)
 
-  CreateCloneCheck(grpClVis, "CK_VIS_INST",     "visInstance",    16,  -35, 255, false, false)
-  CreateCloneCheck(grpClVis, "CK_VIS_GROUP",    "visGroup",       282, -35, 255, false, false)
-  CreateCloneCheck(grpClVis, "CK_VIS_ALWAYS",   "visAlways",      548, -35, 255, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_INST",     "visInstance",    20,  -44, 305, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_GROUP",    "visGroup",       348, -44, 305, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_ALWAYS",   "visAlways",      674, -44, 295, false, false)
 
-  CreateCloneCheck(grpClVis, "CK_VIS_OOC_ONLY", "visOocOnly",     16,  -60, 255, false, false)
-  CreateCloneCheck(grpClVis, "CK_VIS_MOUNT",    "visHideMounted", 282, -60, 320, true,  false)
+  CreateCloneCheck(grpClVis, "CK_VIS_OOC_ONLY", "visOocOnly",     20,  -76, 305, false, false)
+  CreateCloneCheck(grpClVis, "CK_VIS_MOUNT",    "visHideMounted", 348, -76, 360, true,  false)
 
-  -- Clone Group 4: Independent Dimensions & Coordinates for Selected Clone
-  local grpClGeo = RegisterGroupBox(subPageClones, "M12_CL_GRP_GEO", 0, -366, 640, 156)
+  -- Clone Card 4: Independent Dimensions & Coordinates
+  local grpClGeo = RegisterGroupBox(subPageClones, "M12_CL_GRP_GEO", 0, -434, 640, 174)
   ui.m12GrpClGeo = grpClGeo
-  CreateCloneSlider(grpClGeo, "SL_CL_WIDTH",  "width",    60,    600,  2,    1, -10, function() return 180 end)
-  CreateCloneSlider(grpClGeo, "SL_CL_HEIGHT", "height",   6,     56,   1,    2, -10, function() return 14 end)
-  CreateCloneSlider(grpClGeo, "SL_CL_FONT",   "fontSize", 8,     18,   1,    3, -10, function() return 10 end)
+  CreateCloneSlider(grpClGeo, "SL_CL_WIDTH",  "width",    60,    600,  2,    1, -14, function() return 180 end)
+  CreateCloneSlider(grpClGeo, "SL_CL_HEIGHT", "height",   6,     56,   1,    2, -14, function() return 14 end)
+  CreateCloneSlider(grpClGeo, "SL_CL_FONT",   "fontSize", 8,     18,   1,    3, -14, function() return 10 end)
 
-  CreateCloneSlider(grpClGeo, "SL_CL_X",      "x",        -1000, 1000, 2,    1, -68, function() return 0 end)
-  CreateCloneSlider(grpClGeo, "SL_CL_Y",      "y",        -650,  650,  2,    2, -68, function()
+  CreateCloneSlider(grpClGeo, "SL_CL_X",      "x",        -1000, 1000, 2,    1, -82, function() return 0 end)
+  CreateCloneSlider(grpClGeo, "SL_CL_Y",      "y",        -650,  650,  2,    2, -82, function()
     return SpArc.GetCloneDefaultBottomY and SpArc:GetCloneDefaultBottomY() or -372
   end)
-  CreateCloneSlider(grpClGeo, "SL_CL_ALPHA",  "alpha",    0.20,  1.00, 0.05, 3, -68, function() return 0.90 end)
+  CreateCloneSlider(grpClGeo, "SL_CL_ALPHA",  "alpha",    0.20,  1.00, 0.05, 3, -82, function() return 0.90 end)
 
   ui._m12SetSyncingCloneWidgets = function(flag)
     isSyncingCloneWidgets = flag and true or false
@@ -685,7 +734,7 @@ function SpArc:RefreshUnitFramesPage(ui)
     ui.m12DisableElvBtn:SetShown(_G.ElvUI ~= nil)
   end
 
-  local curPreset = v.ufLayoutPreset or "BOTTOM_DYNAMIC"
+  local curPreset = v.ufLayoutPreset or "CUSTOM"
   for _, lb in ipairs(ui.m12LayoutBtns or {}) do
     lb:SetText(SpArc:L(lb.lKey))
     lb:SetSelected(lb.presetKey == curPreset)
@@ -695,16 +744,22 @@ function SpArc:RefreshUnitFramesPage(ui)
     ui.m12TabMainBtn:SetText(SpArc:L("M12_SUBTAB_MAIN"))
     ui.m12TabMainBtn:SetSelected(activeSubTab == 1)
   end
+  if ui.m12TabVisBtn then
+    ui.m12TabVisBtn:SetText(SpArc:L("M12_SUBTAB_VIS"))
+    ui.m12TabVisBtn:SetSelected(activeSubTab == 2)
+  end
   if ui.m12TabClonesBtn then
     ui.m12TabClonesBtn:SetText(string.format(SpArc:L("M12_SUBTAB_CLONES"), cloneCount))
-    ui.m12TabClonesBtn:SetSelected(activeSubTab == 2)
+    ui.m12TabClonesBtn:SetSelected(activeSubTab == 3)
   end
   if ui.m12SubPageMain then ui.m12SubPageMain:SetShown(activeSubTab == 1) end
-  if ui.m12SubPageClones then ui.m12SubPageClones:SetShown(activeSubTab == 2) end
+  if ui.m12SubPageVis then ui.m12SubPageVis:SetShown(activeSubTab == 2) end
+  if ui.m12SubPageClones then ui.m12SubPageClones:SetShown(activeSubTab == 3) end
 
-  -- Sub-Tab 1 labels & buttons
+  -- Sub-Tab 1 & 2 labels & buttons
   if ui.m12PortLbl then ui.m12PortLbl:SetText(SpArc:L("M12_PORTRAIT_LBL")) end
   if ui.m12ColLbl then ui.m12ColLbl:SetText(SpArc:L("M12_COLOR_LBL")) end
+  if ui.m12VisHintTxt then ui.m12VisHintTxt:SetText(SpArc:L("M12_VIS_HINT")) end
 
   local curPort = v.ufPortraitStyle or "CIRCLE"
   for _, b in ipairs(ui.m12PortBtns or {}) do
@@ -718,7 +773,7 @@ function SpArc:RefreshUnitFramesPage(ui)
     b:SetSelected(b.modeKey == curCol)
   end
 
-  -- Sub-Tab 2 Clone Studio refresh
+  -- Sub-Tab 3 Clone Studio refresh
   if ui.m12AddBottomBtn then ui.m12AddBottomBtn:SetText(SpArc:L("M12_ADD_BOTTOM")) end
   if ui.m12AddSideBtn then ui.m12AddSideBtn:SetText(SpArc:L("M12_ADD_SIDE")) end
   if ui.m12AddTargetBtn then ui.m12AddTargetBtn:SetText(SpArc:L("M12_ADD_TARGET")) end

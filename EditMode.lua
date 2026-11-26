@@ -93,6 +93,12 @@ local function SetMoverCoords(spec, v, newX, newY)
     if spec.keyX then v[spec.keyX] = newX end
     if spec.keyY then v[spec.keyY] = newY end
   end
+  if tostring(spec.id or ""):find("^UF_") then
+    v.ufLayoutPreset = "CUSTOM"
+    if SpArc.SaveUserUFSnapshot then
+      SpArc:SaveUserUFSnapshot(v)
+    end
+  end
   if spec.onChanged then
     spec.onChanged(v, newX, newY)
   else

@@ -2312,8 +2312,8 @@ function SpArc:BuildNameplatesPage(page, ui, helpers)
   end)
   -- Live Metro Tile Preview Box on the right side of geoBox
   local prevPanel = CreateFrame("Frame", nil, geoBox, "BackdropTemplate")
-  prevPanel:SetPoint("TOPLEFT", geoBox, "TOPLEFT", 536, -10)
-  prevPanel:SetPoint("BOTTOMRIGHT", geoBox, "BOTTOMRIGHT", -12, 10)
+  prevPanel:SetPoint("TOPLEFT", geoBox, "TOPLEFT", 626, -10)
+  prevPanel:SetPoint("BOTTOMRIGHT", geoBox, "BOTTOMRIGHT", -14, 10)
   SetBackdropFlat(prevPanel, 0.04, 0.04, 0.06, 0.96, 0.22, 0.22, 0.30, 1.0)
   local prevTitle = prevPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ApplyCyrFont(prevTitle, 10)
@@ -2349,7 +2349,7 @@ function SpArc:BuildNameplatesPage(page, ui, helpers)
   end)
   ui.m10CyclePrevBtn = cycleBtn
   -- Group 2: Dynamic Aura / DoT Color Rules (Auto-synced from .MD + Custom rules)
-  local rulesBox = RegisterGroupBox(page, "M10_GRP_AURAS", 0, -282, 640, 336)
+  local rulesBox = RegisterGroupBox(page, "M10_GRP_AURAS", 0, -286, 640, 430)
   local cAutoMD = CreateElvCheck(rulesBox, "CK_NP_AUTO_MD", "npAutoAurasFromMD", 14, -8, false, false, function(checked)
     if checked and SpArc.SyncNameplateAurasFromActiveMD then
       SpArc:SyncNameplateAurasFromActiveMD(nil, false)
@@ -2458,14 +2458,14 @@ function SpArc:BuildNameplatesPage(page, ui, helpers)
   rulesScroll:SetPoint("TOPLEFT", 4, -4)
   rulesScroll:SetPoint("BOTTOMRIGHT", -26, 4)
   local rulesContent = CreateFrame("Frame", nil, rulesScroll)
-  rulesContent:SetSize(752, 480)
+  rulesContent:SetSize(920, 480)
   rulesScroll:SetScrollChild(rulesContent)
   ui.m10RulesContent = rulesContent
   ui.m10RuleRows = {}
   for idx = 1, 20 do
     local row = CreateFrame("Frame", nil, rulesContent, "BackdropTemplate")
-    row:SetSize(752, 30)
-    row:SetPoint("TOPLEFT", rulesContent, "TOPLEFT", 0, -(idx - 1) * 32)
+    row:SetSize(920, 32)
+    row:SetPoint("TOPLEFT", rulesContent, "TOPLEFT", 0, -(idx - 1) * 34)
     SetBackdropFlat(row, 0.08, 0.08, 0.11, 0.94, 0.18, 0.18, 0.25, 1.0)
     -- Enable toggle button
     local chk = CreateFrame("Button", nil, row, "BackdropTemplate")
@@ -2494,8 +2494,8 @@ function SpArc:BuildNameplatesPage(page, ui, helpers)
     -- Resolved Spell Names & Condition Badge
     local descTxt = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     ApplyCyrFont(descTxt, 11)
-    descTxt:SetPoint("LEFT", idBoxBg, "RIGHT", 8, 0)
-    descTxt:SetWidth(415)
+    descTxt:SetPoint("LEFT", idBoxBg, "RIGHT", 10, 0)
+    descTxt:SetWidth(580)
     descTxt:SetJustifyH("LEFT")
     descTxt:SetWordWrap(false)
     row.descTxt = descTxt

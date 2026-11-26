@@ -107,13 +107,19 @@ if SpArc.RegisterStrings then
     M12_EDIT_POS_BTN = "Move UnitFrames (Edit Mode)",
     M12_DISABLE_ELVUF_BTN = "Disable ElvUI UnitFrames",
     M12_LAYOUT_LBL = "HUD Preset:",
+    M12_LAYOUT_CUSTOM = "★ My Saved Layout",
     M12_LAYOUT_BOTTOM = "Dynamic: Bottom + Center",
     M12_LAYOUT_SIDE = "Dynamic: Side + Center",
     M12_LAYOUT_STATIC = "Classic: Static",
-    MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Dynamic HUD:|r Applied layout preset: |cff00ff96%s|r.",
-    M12_SUBTAB_MAIN = "1. Main Suite & Visibility",
-    M12_SUBTAB_CLONES = "2. Frame Clones & Extra Bars (%d)",
-    M12_GRP_STYLE = "1. Portrait Style, Bar Colors & Active UnitFrames",
+    MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Dynamic HUD:|r Applied layout preset: |cff00ff96%s|r (your custom positions are safely backed up under '★ My Saved Layout').",
+    M12_SUBTAB_MAIN = "1. Appearance & Frames",
+    M12_SUBTAB_VIS = "2. Auto-Hide (Dynamic HUD)",
+    M12_SUBTAB_CLONES = "3. Clones & Extra Bars (%d)",
+    M12_GRP_STYLE = "1. Portrait Style, Bar Colors & Main Dimensions",
+    M12_GRP_FRAMES = "2. Active UnitFrames & Aura Indicators",
+    M12_GRP_VIS_SHOW = "1. Show Main UnitFrames When (Any Checked Condition Triggers Show):",
+    M12_GRP_VIS_RULES = "2. Travel Suppressors & Out-of-Combat Opacity",
+    M12_VIS_HINT = "Bartender4-style logic: Main UnitFrames smoothly fade in whenever ANY checked condition below is true, and auto-hide once all checked conditions end.",
     M12_PORTRAIT_LBL = "Portrait:",
     M12_PORT_CIRCLE = "Circular Ring",
     M12_PORT_SQUARE = "Metro Square",
@@ -204,14 +210,20 @@ if SpArc.RegisterStrings then
     M12_TITLE = "Юнитфреймы SpArc — Динамический HUD и Конструктор Дублей",
     M12_EDIT_POS_BTN = "Двигать фреймы (Редактировать)",
     M12_DISABLE_ELVUF_BTN = "Отключить фреймы ElvUI",
-    M12_LAYOUT_LBL = "Режим HUD:",
+    M12_LAYOUT_LBL = "Раскладка:",
+    M12_LAYOUT_CUSTOM = "★ Моя раскладка",
     M12_LAYOUT_BOTTOM = "Динамика: Снизу + Центр",
     M12_LAYOUT_SIDE = "Динамика: Сбоку + Центр",
     M12_LAYOUT_STATIC = "Классика: На месте",
-    MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Динамический HUD:|r Применён пресет раскладки: |cff00ff96%s|r.",
-    M12_SUBTAB_MAIN = "1. Основные фреймы и Видимость",
-    M12_SUBTAB_CLONES = "2. Дубли и Доп. полоски (%d)",
-    M12_GRP_STYLE = "1. Стиль портрета, Окраска полос и Включённые фреймы",
+    MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Динамический HUD:|r Включён режим: |cff00ff96%s|r (твоя личная раскладка сохранена под кнопкой «★ Моя раскладка»!).",
+    M12_SUBTAB_MAIN = "1. Внешний вид и Состав",
+    M12_SUBTAB_VIS = "2. Автоскрытие (Динамика)",
+    M12_SUBTAB_CLONES = "3. Дубли и Полоски (%d)",
+    M12_GRP_STYLE = "1. Стиль портрета, Окраска ХП и Основные размеры",
+    M12_GRP_FRAMES = "2. Включённые фреймы и Индикаторы аур",
+    M12_GRP_VIS_SHOW = "1. Показывать основные фреймы, когда активно ЛЮБОЕ из условий:",
+    M12_GRP_VIS_RULES = "2. Походные ограничители и Прозрачность вне боя",
+    M12_VIS_HINT = "Логика как в Bartender4: основные фреймы плавно появляются, когда срабатывает ХОТЯ БЫ ОДНА отмеченная галочка ниже, и прячутся, когда ни одно условие не активно.",
     M12_PORTRAIT_LBL = "Портрет:",
     M12_PORT_CIRCLE = "Круг с кольцом",
     M12_PORT_SQUARE = "Квадрат Metro",
@@ -2342,6 +2354,21 @@ function SpArc:ApplyDynamicHUDLayoutPreset(presetKey)
   local v = db.visual
   if not v then return end
   v.ufClones = type(v.ufClones) == "table" and v.ufClones or {}
+
+  if presetKey == "CUSTOM" then
+    if SpArc.RestoreUserUFSnapshot and SpArc:RestoreUserUFSnapshot(v) then
+      SpArc:ApplyUnitFramesSettings()
+      return
+    end
+    v.ufLayoutPreset = "CUSTOM"
+    SpArc:ApplyUnitFramesSettings()
+    return
+  end
+
+  -- Protect user's custom positions & clones before switching away from CUSTOM!
+  if (v.ufLayoutPreset == nil or v.ufLayoutPreset == "CUSTOM" or type(v.ufSavedCustomSnapshot) ~= "table") and SpArc.SaveUserUFSnapshot then
+    SpArc:SaveUserUFSnapshot(v)
+  end
 
   if presetKey == "SIDE_DYNAMIC" then
     v.ufLayoutPreset = "SIDE_DYNAMIC"

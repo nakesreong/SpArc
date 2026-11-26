@@ -146,10 +146,15 @@ local function OpenControlCenter(initialTab)
 
   if not controlFrame then
     controlFrame = CreateFrame("Frame", "SpArcControlCenter", UIParent, "BackdropTemplate")
-    controlFrame:SetSize(1080, 760)
+    local okW, rawScrW = pcall(UIParent.GetWidth, UIParent)
+    local okH, rawScrH = pcall(UIParent.GetHeight, UIParent)
+    local maxWinW = (okW and not IsSecret(rawScrW) and type(rawScrW) == "number" and rawScrW > 900) and math.min(1280, math.floor(rawScrW - 36)) or 1280
+    local maxWinH = (okH and not IsSecret(rawScrH) and type(rawScrH) == "number" and rawScrH > 700) and math.min(860, math.floor(rawScrH - 36)) or 860
+    controlFrame:SetSize(math.max(1120, maxWinW), math.max(780, maxWinH))
     controlFrame:SetPoint("CENTER")
     controlFrame:SetFrameStrata("DIALOG")
     controlFrame:SetMovable(true)
+    controlFrame:SetClampedToScreen(true)
     controlFrame:EnableMouse(true)
     controlFrame:RegisterForDrag("LeftButton")
     controlFrame:SetScript("OnDragStart", controlFrame.StartMoving)
@@ -175,27 +180,27 @@ local function OpenControlCenter(initialTab)
       end
     end)
 
-    -- Top Header Bar
+    -- Top Header Bar (Clean & Decluttered)
     local topBar = CreateFrame("Frame", nil, controlFrame, "BackdropTemplate")
     topBar:SetPoint("TOPLEFT", controlFrame, "TOPLEFT", 1, -1)
     topBar:SetPoint("TOPRIGHT", controlFrame, "TOPRIGHT", -1, -1)
-    topBar:SetHeight(50)
+    topBar:SetHeight(54)
     SetBackdropFlat(topBar, 0.07, 0.07, 0.10, 0.98, 0.18, 0.18, 0.24, 1.0)
 
     local headerIcon = topBar:CreateTexture(nil, "ARTWORK")
-    headerIcon:SetSize(30, 30)
-    headerIcon:SetPoint("LEFT", topBar, "LEFT", 14, 0)
+    headerIcon:SetSize(32, 32)
+    headerIcon:SetPoint("LEFT", topBar, "LEFT", 16, 0)
     headerIcon:SetTexture(1386548)
     headerIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     local logoTitle = topBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ApplyCyrFont(logoTitle, 18)
-    logoTitle:SetPoint("LEFT", headerIcon, "RIGHT", 10, 5)
+    ApplyCyrFont(logoTitle, 19)
+    logoTitle:SetPoint("LEFT", headerIcon, "RIGHT", 12, 6)
     logoTitle:SetText("|cffa335eeSpArc|r")
 
     local verText = topBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ApplyCyrFont(verText, 11)
-    verText:SetPoint("TOPLEFT", logoTitle, "BOTTOMLEFT", 0, -1)
+    verText:SetPoint("TOPLEFT", logoTitle, "BOTTOMLEFT", 0, -2)
     verText:SetTextColor(0.55, 0.80, 1.0, 1)
     verText:SetText("v" .. tostring(SpArc.VERSION))
 
@@ -204,16 +209,16 @@ local function OpenControlCenter(initialTab)
 
     local subTitle = topBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ApplyCyrFont(subTitle, 12)
-    subTitle:SetPoint("LEFT", topBar, "LEFT", 128, 0)
-    subTitle:SetTextColor(0.80, 0.80, 0.88, 1)
+    subTitle:SetPoint("LEFT", topBar, "LEFT", 142, 0)
+    subTitle:SetTextColor(0.76, 0.78, 0.86, 1)
     ui.subTitle = subTitle
 
-    local closeBtn = CreateElvButton(topBar, 28, 26, "X")
-    closeBtn:SetPoint("RIGHT", topBar, "RIGHT", -10, 0)
+    local closeBtn = CreateElvButton(topBar, 32, 28, "X")
+    closeBtn:SetPoint("RIGHT", topBar, "RIGHT", -12, 0)
     closeBtn:SetScript("OnClick", function() controlFrame:Hide() end)
 
-    local langBtn = CreateElvButton(topBar, 82, 26, "")
-    langBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    local langBtn = CreateElvButton(topBar, 88, 28, "")
+    langBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
     langBtn:SetScript("OnClick", function()
       local cur = SpArc:GetActiveLang()
       db.visual.lang = (cur == "RU") and "EN" or "RU"
@@ -222,8 +227,8 @@ local function OpenControlCenter(initialTab)
     end)
     ui.langBtn = langBtn
 
-    local fontTopBtn = CreateElvButton(topBar, 154, 26, "")
-    fontTopBtn:SetPoint("RIGHT", langBtn, "LEFT", -6, 0)
+    local fontTopBtn = CreateElvButton(topBar, 168, 28, "")
+    fontTopBtn:SetPoint("RIGHT", langBtn, "LEFT", -8, 0)
     fontTopBtn:SetScript("OnClick", function()
       if SpArc.CycleFontFamily then
         SpArc:CycleFontFamily()
@@ -232,18 +237,8 @@ local function OpenControlCenter(initialTab)
     end)
     ui.fontTopBtn = fontTopBtn
 
-    local fixCursorTopBtn = CreateElvButton(topBar, 118, 26, "")
-    fixCursorTopBtn:SetPoint("RIGHT", fontTopBtn, "LEFT", -6, 0)
-    fixCursorTopBtn:SetScript("OnClick", function()
-      if SpArc.FlushHardwareCursor then
-        SpArc:FlushHardwareCursor(true)
-      end
-      print(SpArc:L("MSG_CURSOR_FIXED"))
-    end)
-    ui.fixCursorTopBtn = fixCursorTopBtn
-
-    local testHudTopBtn = CreateElvButton(topBar, 135, 26, "")
-    testHudTopBtn:SetPoint("RIGHT", fixCursorTopBtn, "LEFT", -6, 0)
+    local testHudTopBtn = CreateElvButton(topBar, 148, 28, "")
+    testHudTopBtn:SetPoint("RIGHT", fontTopBtn, "LEFT", -10, 0)
     testHudTopBtn:SetScript("OnClick", function()
       SpArc.testMode = not SpArc.testMode
       if SpArc.UpdateCameraState then SpArc:UpdateCameraState() end
@@ -251,8 +246,8 @@ local function OpenControlCenter(initialTab)
     end)
     ui.testHudTopBtn = testHudTopBtn
 
-    local editModeTopBtn = CreateElvButton(topBar, 152, 26, "")
-    editModeTopBtn:SetPoint("RIGHT", testHudTopBtn, "LEFT", -6, 0)
+    local editModeTopBtn = CreateElvButton(topBar, 168, 28, "")
+    editModeTopBtn:SetPoint("RIGHT", testHudTopBtn, "LEFT", -8, 0)
     editModeTopBtn:SetScript("OnClick", function()
       if SpArc.ToggleEditMode then
         SpArc:ToggleEditMode()
@@ -261,33 +256,32 @@ local function OpenControlCenter(initialTab)
     end)
     ui.editModeTopBtn = editModeTopBtn
 
-    subTitle:SetPoint("RIGHT", editModeTopBtn, "LEFT", -10, 0)
+    subTitle:SetPoint("RIGHT", editModeTopBtn, "LEFT", -16, 0)
     subTitle:SetJustifyH("LEFT")
     subTitle:SetWordWrap(false)
 
-    -- Bottom Inspiration Credits Footer Bar
+    -- Subtle Slim Footer Bar
     local footerBar = CreateFrame("Frame", nil, controlFrame, "BackdropTemplate")
     footerBar:SetPoint("BOTTOMLEFT", controlFrame, "BOTTOMLEFT", 1, 1)
     footerBar:SetPoint("BOTTOMRIGHT", controlFrame, "BOTTOMRIGHT", -1, 1)
-    footerBar:SetHeight(40)
+    footerBar:SetHeight(28)
     SetBackdropFlat(footerBar, 0.06, 0.06, 0.09, 0.98, 0.18, 0.18, 0.24, 1.0)
 
-    local footerCreditsTxt = footerBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ApplyCyrFont(footerCreditsTxt, 11)
-    footerCreditsTxt:SetPoint("TOPLEFT", footerBar, "TOPLEFT", 12, -4)
-    footerCreditsTxt:SetPoint("BOTTOMRIGHT", footerBar, "BOTTOMRIGHT", -12, 4)
+    local footerCreditsTxt = footerBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ApplyCyrFont(footerCreditsTxt, 10)
+    footerCreditsTxt:SetPoint("TOPLEFT", footerBar, "TOPLEFT", 14, -2)
+    footerCreditsTxt:SetPoint("BOTTOMRIGHT", footerBar, "BOTTOMRIGHT", -14, 2)
     footerCreditsTxt:SetJustifyH("CENTER")
     footerCreditsTxt:SetJustifyV("MIDDLE")
-    footerCreditsTxt:SetWordWrap(true)
-    footerCreditsTxt:SetSpacing(2)
-    footerCreditsTxt:SetTextColor(0.76, 0.74, 0.88, 0.98)
+    footerCreditsTxt:SetWordWrap(false)
+    footerCreditsTxt:SetTextColor(0.66, 0.66, 0.78, 0.95)
     ui.footerCreditsTxt = footerCreditsTxt
 
-    -- Left Sidebar (ElvUI Navigation Column)
+    -- Left Sidebar (Spacious Grouped Navigation Column)
     local sidebar = CreateFrame("Frame", nil, controlFrame, "BackdropTemplate")
-    sidebar:SetPoint("TOPLEFT", controlFrame, "TOPLEFT", 1, -50)
-    sidebar:SetPoint("BOTTOMLEFT", controlFrame, "BOTTOMLEFT", 1, 40)
-    sidebar:SetWidth(224)
+    sidebar:SetPoint("TOPLEFT", controlFrame, "TOPLEFT", 1, -54)
+    sidebar:SetPoint("BOTTOMLEFT", controlFrame, "BOTTOMLEFT", 1, 28)
+    sidebar:SetWidth(246)
     SetBackdropFlat(sidebar, 0.04, 0.04, 0.06, 0.98, 0.18, 0.18, 0.24, 1.0)
 
     local navKeys = { "NAV_1", "NAV_2", "NAV_3", "NAV_4", "NAV_5", "NAV_6", "NAV_7", "NAV_8", "NAV_9", "NAV_10", "NAV_11", "NAV_12" }
@@ -331,72 +325,67 @@ local function OpenControlCenter(initialTab)
 
     for i = 1, #navKeys do
       local page = CreateFrame("Frame", nil, controlFrame)
-      page:SetPoint("TOPLEFT", controlFrame, "TOPLEFT", 242, -64)
-      page:SetPoint("BOTTOMRIGHT", controlFrame, "BOTTOMRIGHT", -18, 52)
+      page:SetPoint("TOPLEFT", controlFrame, "TOPLEFT", 266, -68)
+      page:SetPoint("BOTTOMRIGHT", controlFrame, "BOTTOMRIGHT", -24, 42)
       page:Hide()
       pages[i] = page
     end
 
-    local function CreateSideDivider(yOffset)
-      local div = sidebar:CreateTexture(nil, "ARTWORK")
-      div:SetHeight(1)
-      div:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, yOffset)
-      div:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", -12, yOffset)
-      div:SetColorTexture(0.24, 0.24, 0.34, 1)
-      return div
+    local sideSectionHeaders = {}
+    local function CreateSideSectionLabel(yOffset, ruTxt, enTxt)
+      local fs = sidebar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      ApplyCyrFont(fs, 10)
+      fs:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 16, yOffset)
+      fs:SetTextColor(0.55, 0.62, 0.78, 0.95)
+      fs.ruTxt = ruTxt
+      fs.enTxt = enTxt
+      fs:SetText((SpArc:IsRU() and ruTxt) or enTxt)
+      sideSectionHeaders[#sideSectionHeaders + 1] = fs
+      return fs
     end
+    ui.sideSectionHeaders = sideSectionHeaders
 
-    -- Logical Sidebar Layout:
-    -- 1. Rotation Engine & AI (1, 2)
-    -- 2. Arc HUD & Bars (3, 4, 5)
-    -- 3. Standalone Modules — each separated by a divider:
-    --    • Combat Camera (6)
-    --    • Metro Nameplates (10)
-    --    • Combat Text (11)
-    --    • Macro Generator (9)
-    -- 4. System & Profiles anchored at the very bottom (7, 8)
+    CreateSideSectionLabel(-12,  "РОТАЦИЯ И ИИ",     "ROTATION & AI")
+    CreateSideSectionLabel(-108, "ЦЕНТРАЛЬНЫЙ HUD",  "CENTER COMBAT HUD")
+    CreateSideSectionLabel(-238, "МОДУЛИ ЭКРАНА",    "SCREEN MODULES")
+    CreateSideSectionLabel(-570, "СИСТЕМА",          "SYSTEM & PROFILES")
+
     local sidebarLayout = {
-      { idx = 1,  nKey = "NAV_1",  y = -10 },
-      { idx = 2,  nKey = "NAV_2",  y = -42,  divAfter = -76 },
-      { idx = 3,  nKey = "NAV_3",  y = -83 },
-      { idx = 4,  nKey = "NAV_4",  y = -115 },
-      { idx = 5,  nKey = "NAV_5",  y = -147, divAfter = -181 },
-      { idx = 6,  nKey = "NAV_6",  y = -188, divAfter = -222 },
-      { idx = 12, nKey = "NAV_12", y = -229, divAfter = -263 },
-      { idx = 10, nKey = "NAV_10", y = -270, divAfter = -304 },
-      { idx = 11, nKey = "NAV_11", y = -311, divAfter = -345 },
-      { idx = 9,  nKey = "NAV_9",  y = -352, divAfter = -386 },
-      { idx = 7,  nKey = "NAV_7",  y = -515, divBefore = -506, divAfter = -550 },
-      { idx = 8,  nKey = "NAV_8",  y = -558 },
+      { idx = 1,  nKey = "NAV_1",  y = -30 },
+      { idx = 2,  nKey = "NAV_2",  y = -64 },
+      { idx = 3,  nKey = "NAV_3",  y = -126 },
+      { idx = 4,  nKey = "NAV_4",  y = -160 },
+      { idx = 5,  nKey = "NAV_5",  y = -194 },
+      { idx = 12, nKey = "NAV_12", y = -256 },
+      { idx = 10, nKey = "NAV_10", y = -290 },
+      { idx = 11, nKey = "NAV_11", y = -324 },
+      { idx = 6,  nKey = "NAV_6",  y = -358 },
+      { idx = 9,  nKey = "NAV_9",  y = -392 },
+      { idx = 8,  nKey = "NAV_8",  y = -588 },
+      { idx = 7,  nKey = "NAV_7",  y = -622 },
     }
 
     for _, item in ipairs(sidebarLayout) do
-      if item.divBefore then
-        CreateSideDivider(item.divBefore)
-      end
       local pageIdx = item.idx
-      local btn = CreateElvButton(sidebar, 204, 28, SpArc:L(item.nKey))
-      btn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, item.y)
+      local btn = CreateElvButton(sidebar, 222, 30, SpArc:L(item.nKey))
+      btn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, item.y)
       btn.fs:ClearAllPoints()
-      btn.fs:SetPoint("LEFT", btn, "LEFT", 12, 0)
+      btn.fs:SetPoint("LEFT", btn, "LEFT", 14, 0)
       btn.fs:SetJustifyH("LEFT")
       btn.nKey = item.nKey
       btn:SetScript("OnClick", function() SelectTab(pageIdx) end)
       navButtons[pageIdx] = btn
-      if item.divAfter then
-        CreateSideDivider(item.divAfter)
-      end
     end
 
     -- Sidebar Divider & Bottom Minimap Checkbox
     local sideDiv = sidebar:CreateTexture(nil, "ARTWORK")
     sideDiv:SetHeight(1)
-    sideDiv:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 12, 58)
-    sideDiv:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", -12, 58)
-    sideDiv:SetColorTexture(0.24, 0.24, 0.34, 1)
+    sideDiv:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 14, 54)
+    sideDiv:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", -14, 54)
+    sideDiv:SetColorTexture(0.22, 0.22, 0.32, 1)
 
     local function RegisterGroupBox(parent, titleKey, x, y, w, h)
-      if w == 640 then w = 816 end
+      if w == 640 then w = 988 end
       local c, b = CreateElvGroupBox(parent, titleKey, x, y, w, h)
       groupBoxes[#groupBoxes + 1] = c
       return b
@@ -471,24 +460,26 @@ local function OpenControlCenter(initialTab)
       return btn
     end
 
-    local mmCheck = CreateElvCheck(sidebar, "CK_MINIMAP", "showMinimapButton", 12, -620, false, false, function()
+    local mmCheck = CreateElvCheck(sidebar, "CK_MINIMAP", "showMinimapButton", 14, -722, false, false, function()
       if SpArc.UpdateMinimapButtonVisibility then SpArc:UpdateMinimapButtonVisibility() end
     end)
-    mmCheck:SetWidth(200)
-    mmCheck.txt:SetWidth(175)
+    mmCheck:ClearAllPoints()
+    mmCheck:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 14, 14)
+    mmCheck:SetWidth(218)
+    mmCheck.txt:SetWidth(192)
     mmCheck.txt:SetWordWrap(true)
 
     local function CreateElvSlider(parent, labelKey, dbKey, minV, maxV, stepV, x, y, width, onAfterChange)
       local sWidth = width or 280
       if width == nil or width == 280 then
-        sWidth = 365
-        if x == 336 then x = 424 end
+        sWidth = 442
+        if x <= 20 then x = 22 elseif x >= 330 then x = 518 end
       elseif width == 190 then
-        sWidth = 244
-        if x == 224 then x = 286 elseif x == 432 then x = 556 end
+        sWidth = 292
+        if x <= 20 then x = 22 elseif x == 224 then x = 348 elseif x == 432 then x = 674 end
       elseif width == 195 then
-        sWidth = 240
-        if x == 224 then x = 276 end
+        sWidth = 278
+        if x <= 20 then x = 20 elseif x == 224 then x = 320 end
       end
       local holder = CreateFrame("Frame", nil, parent)
       holder:SetSize(sWidth, 56)
@@ -693,7 +684,8 @@ local function OpenControlCenter(initialTab)
 
       local listBoxFrame = CreateFrame("Frame", nil, p1, "BackdropTemplate")
       listBoxFrame:SetPoint("TOPLEFT", 0, -60)
-      listBoxFrame:SetSize(400, 568)
+      listBoxFrame:SetPoint("BOTTOMLEFT", 0, 0)
+      listBoxFrame:SetWidth(450)
       SetBackdropFlat(listBoxFrame, 0.07, 0.07, 0.10, 0.95, 0.20, 0.20, 0.27, 1.0)
 
       local listScroll = CreateFrame("ScrollFrame", "SpArcPresetListScroll", listBoxFrame, "UIPanelScrollFrameTemplate")
@@ -701,15 +693,15 @@ local function OpenControlCenter(initialTab)
       listScroll:SetPoint("BOTTOMRIGHT", -26, 4)
 
       ui.listContent = CreateFrame("Frame", nil, listScroll)
-      ui.listContent:SetSize(366, 1500)
+      ui.listContent:SetSize(416, 1500)
       listScroll:SetScrollChild(ui.listContent)
 
       ui.rowButtons = {}
       for idx = 1, 65 do
-        local rBtn = CreateElvButton(ui.listContent, 364, 24, "")
-        rBtn:SetPoint("TOPLEFT", 0, -(idx - 1) * 26)
+        local rBtn = CreateElvButton(ui.listContent, 414, 26, "")
+        rBtn:SetPoint("TOPLEFT", 0, -(idx - 1) * 28)
         rBtn.fs:ClearAllPoints()
-        rBtn.fs:SetPoint("LEFT", rBtn, "LEFT", 8, 0)
+        rBtn.fs:SetPoint("LEFT", rBtn, "LEFT", 10, 0)
         rBtn.fs:SetPoint("RIGHT", rBtn, "RIGHT", -6, 0)
         rBtn.fs:SetJustifyH("LEFT")
         rBtn.fs:SetWordWrap(false)
@@ -724,27 +716,27 @@ local function OpenControlCenter(initialTab)
       end
 
       local detailsBox = CreateFrame("Frame", nil, p1, "BackdropTemplate")
-      detailsBox:SetPoint("TOPLEFT", 412, -60)
+      detailsBox:SetPoint("TOPLEFT", 466, -60)
       detailsBox:SetPoint("BOTTOMRIGHT", 0, 0)
       SetBackdropFlat(detailsBox, 0.08, 0.08, 0.11, 0.95, 0.20, 0.20, 0.27, 1.0)
 
       ui.detailsText = detailsBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
       ApplyCyrFont(ui.detailsText, 12)
-      ui.detailsText:SetPoint("TOPLEFT", 14, -12)
-      ui.detailsText:SetPoint("TOPRIGHT", -14, -12)
+      ui.detailsText:SetPoint("TOPLEFT", 18, -16)
+      ui.detailsText:SetPoint("TOPRIGHT", -18, -16)
       ui.detailsText:SetJustifyH("LEFT")
       ui.detailsText:SetJustifyV("TOP")
-      ui.detailsText:SetSpacing(3)
+      ui.detailsText:SetSpacing(4)
 
-      local cBossRot = CreateElvCheck(detailsBox, "CK_BOSS_ROT", "enableBossRotation", 14, -340, false, false)
-      cBossRot:SetWidth(376)
+      local cBossRot = CreateElvCheck(detailsBox, "CK_BOSS_ROT", "enableBossRotation", 18, -390, false, false)
+      cBossRot:SetWidth(470)
       cBossRot.txt:SetFont(cBossRot.txt:GetFont(), 11, "OUTLINE")
-      local cPvPRot = CreateElvCheck(detailsBox, "CK_PVP_ROT", "enablePvPRotation", 14, -368, false, false)
-      cPvPRot:SetWidth(376)
+      local cPvPRot = CreateElvCheck(detailsBox, "CK_PVP_ROT", "enablePvPRotation", 18, -420, false, false)
+      cPvPRot:SetWidth(470)
       cPvPRot.txt:SetFont(cPvPRot.txt:GetFont(), 11, "OUTLINE")
 
-      ui.activateBtn = CreateElvButton(detailsBox, 350, 26, "")
-      ui.activateBtn:SetPoint("BOTTOM", 0, 110)
+      ui.activateBtn = CreateElvButton(detailsBox, 420, 28, "")
+      ui.activateBtn:SetPoint("BOTTOM", 0, 120)
       ui.activateBtn:SetScript("OnClick", function()
         if selectedPresetForEdit and db.presets[selectedPresetForEdit] then
           db.activePresetID = selectedPresetForEdit
@@ -756,22 +748,22 @@ local function OpenControlCenter(initialTab)
         end
       end)
 
-      ui.openMdBtn = CreateElvButton(detailsBox, 350, 26, "")
-      ui.openMdBtn:SetPoint("BOTTOM", 0, 78)
+      ui.openMdBtn = CreateElvButton(detailsBox, 420, 28, "")
+      ui.openMdBtn:SetPoint("BOTTOM", 0, 84)
       ui.openMdBtn:SetScript("OnClick", function()
         showingAIPrompt = false
         SelectTab(2)
       end)
 
-      ui.testModeBtn1 = CreateElvButton(detailsBox, 350, 26, "")
-      ui.testModeBtn1:SetPoint("BOTTOM", 0, 46)
+      ui.testModeBtn1 = CreateElvButton(detailsBox, 420, 28, "")
+      ui.testModeBtn1:SetPoint("BOTTOM", 0, 48)
       ui.testModeBtn1:SetScript("OnClick", function()
         SpArc.testMode = not SpArc.testMode
         controlFrame:RefreshUI()
       end)
 
-      ui.delPresetBtn2 = CreateElvButton(detailsBox, 350, 26, "")
-      ui.delPresetBtn2:SetPoint("BOTTOM", 0, 14)
+      ui.delPresetBtn2 = CreateElvButton(detailsBox, 420, 28, "")
+      ui.delPresetBtn2:SetPoint("BOTTOM", 0, 12)
       ui.delPresetBtn2:SetScript("OnClick", DeleteSelectedPresetNow)
     end
 
@@ -1279,7 +1271,7 @@ local function OpenControlCenter(initialTab)
       ui.telEditBox:SetMultiLine(true)
       ui.telEditBox:SetFontObject("ChatFontNormal")
       ApplyCyrFont(ui.telEditBox, 11)
-      ui.telEditBox:SetWidth(760)
+      ui.telEditBox:SetWidth(930)
       ui.telEditBox:SetAutoFocus(false)
       ui.telEditBox:SetScript("OnEscapePressed", function() ui.telEditBox:ClearFocus() end)
       telScroll:SetScrollChild(ui.telEditBox)
@@ -1393,11 +1385,12 @@ local function OpenControlCenter(initialTab)
       ui.m8NewProfBtn:SetPoint("LEFT", newProfBg, "RIGHT", 10, 0)
       ui.m8NewProfBtn:SetScript("OnClick", CreateNewNamedProfileNow)
 
-      local m8ListBox = RegisterGroupBox(p8, "M8_GRP_LIST", 0, -174, 640, 440)
+      local m8ListBox = RegisterGroupBox(p8, "M8_GRP_LIST", 0, -178, 640, 520)
 
       local profListFrame = CreateFrame("Frame", nil, m8ListBox, "BackdropTemplate")
-      profListFrame:SetPoint("TOPLEFT", 14, -14)
-      profListFrame:SetSize(330, 412)
+      profListFrame:SetPoint("TOPLEFT", 16, -16)
+      profListFrame:SetPoint("BOTTOMLEFT", 16, 16)
+      profListFrame:SetWidth(400)
       SetBackdropFlat(profListFrame, 0.05, 0.05, 0.07, 0.96, 0.20, 0.20, 0.27, 1.0)
 
       local profScroll = CreateFrame("ScrollFrame", "SpArcProfileListScroll", profListFrame, "UIPanelScrollFrameTemplate")
@@ -1405,15 +1398,15 @@ local function OpenControlCenter(initialTab)
       profScroll:SetPoint("BOTTOMRIGHT", -26, 4)
 
       ui.profListContent = CreateFrame("Frame", nil, profScroll)
-      ui.profListContent:SetSize(296, 600)
+      ui.profListContent:SetSize(366, 650)
       profScroll:SetScrollChild(ui.profListContent)
 
       ui.profRowButtons = {}
       for idx = 1, 24 do
-        local prBtn = CreateElvButton(ui.profListContent, 294, 26, "")
-        prBtn:SetPoint("TOPLEFT", 0, -(idx - 1) * 28)
+        local prBtn = CreateElvButton(ui.profListContent, 364, 28, "")
+        prBtn:SetPoint("TOPLEFT", 0, -(idx - 1) * 30)
         prBtn.fs:ClearAllPoints()
-        prBtn.fs:SetPoint("LEFT", prBtn, "LEFT", 8, 0)
+        prBtn.fs:SetPoint("LEFT", prBtn, "LEFT", 10, 0)
         prBtn.fs:SetPoint("RIGHT", prBtn, "RIGHT", -6, 0)
         prBtn.fs:SetJustifyH("LEFT")
         prBtn.fs:SetWordWrap(false)
@@ -1428,8 +1421,8 @@ local function OpenControlCenter(initialTab)
       end
 
       local profDetailsBox = CreateFrame("Frame", nil, m8ListBox, "BackdropTemplate")
-      profDetailsBox:SetPoint("TOPLEFT", 358, -14)
-      profDetailsBox:SetPoint("BOTTOMRIGHT", -14, 14)
+      profDetailsBox:SetPoint("TOPLEFT", 432, -16)
+      profDetailsBox:SetPoint("BOTTOMRIGHT", -16, 16)
       SetBackdropFlat(profDetailsBox, 0.06, 0.06, 0.09, 0.96, 0.20, 0.20, 0.27, 1.0)
 
       ui.profDetailsText = profDetailsBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1582,7 +1575,15 @@ local function OpenControlCenter(initialTab)
         local fLbl = (SpArc.GetActiveFontLabel and SpArc:GetActiveFontLabel()) or "Roboto Bold"
         ui.fontTopBtn:SetText((SpArc:IsRU() and "Шрифт: |cffffd100" or "Font: |cffffd100") .. fLbl .. "|r")
       end
-      ui.fixCursorTopBtn:SetText(SpArc:L("TOP_FIX_CURSOR"))
+      if ui.fixCursorTopBtn then
+        ui.fixCursorTopBtn:SetText(SpArc:L("TOP_FIX_CURSOR"))
+      end
+      if ui.sideSectionHeaders then
+        local isRU = SpArc:IsRU()
+        for _, fs in ipairs(ui.sideSectionHeaders) do
+          fs:SetText(isRU and fs.ruTxt or fs.enTxt)
+        end
+      end
       ui.testHudTopBtn:SetText(string.format(SpArc:L("TOP_TEST_HUD"), SpArc.testMode and SpArc:L("MSG_ON") or SpArc:L("MSG_OFF")))
       ui.testHudTopBtn:SetSelected(SpArc.testMode and true or false)
       if ui.editModeTopBtn then

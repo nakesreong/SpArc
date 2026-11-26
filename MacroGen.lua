@@ -872,7 +872,7 @@ function SpArc:BuildMacroGenPage(p9, ui, helpers)
   cSpec:SetWidth(430)
 
   -- Preview & Action Log GroupBox
-  local m9PreviewBox = RegisterGroupBox(p9, "M9_GRP_PREVIEW", 0, -278, 640, 336)
+  local m9PreviewBox = RegisterGroupBox(p9, "M9_GRP_PREVIEW", 0, -282, 640, 430)
 
   ui.m9PreviewBtn = CreateElvButton(m9PreviewBox, 210, 28, "")
   ui.m9PreviewBtn:SetPoint("TOPLEFT", 14, -10)
@@ -930,7 +930,7 @@ function SpArc:BuildMacroGenPage(p9, ui, helpers)
   ui.m9LogEdit:SetMultiLine(true)
   ui.m9LogEdit:SetFontObject("ChatFontNormal")
   ApplyCyrFont(ui.m9LogEdit, 11)
-  ui.m9LogEdit:SetWidth(746)
+  ui.m9LogEdit:SetWidth(916)
   ui.m9LogEdit:SetAutoFocus(false)
   ui.m9LogEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   logScroll:SetScrollChild(ui.m9LogEdit)

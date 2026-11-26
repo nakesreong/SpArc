@@ -112,14 +112,18 @@ if SpArc.RegisterStrings then
     M12_LAYOUT_SIDE = "Dynamic: Side + Center",
     M12_LAYOUT_STATIC = "Classic: Static",
     MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Dynamic HUD:|r Applied layout preset: |cff00ff96%s|r (your custom positions are safely backed up under '★ My Saved Layout').",
-    M12_SUBTAB_MAIN = "1. Appearance & Frames",
-    M12_SUBTAB_VIS = "2. Auto-Hide (Dynamic HUD)",
+    M12_SUBTAB_MAIN = "1. Appearance & Colors",
+    M12_SUBTAB_VIS = "2. Visibility (Main vs Extra)",
     M12_SUBTAB_CLONES = "3. Clones & Extra Bars (%d)",
     M12_GRP_STYLE = "1. Portrait Style, Bar Colors & Main Dimensions",
-    M12_GRP_FRAMES = "2. Active UnitFrames & Aura Indicators",
-    M12_GRP_VIS_SHOW = "1. Show Main UnitFrames When (Any Checked Condition Triggers Show):",
+    M12_GRP_LOWHP = "2. Low-HP Danger & Execute Bar Coloring (Color Bar Red Below X%)",
+    M12_GRP_FRAMES = "3. Active UnitFrames & Aura Indicators",
+    M12_GRP_VIS_SHOW = "1. CENTRAL DYNAMIC HUD (Player, Target, Focus, Party) — Show When:",
+    M12_GRP_VIS_CLONE = "2. EXTRA / BOTTOM BARS (Configured 100% Separately!) — Show Selected Bar When:",
+    M12_VIS_CLONE_SEL = "Select Bar:",
+    M12_VIS_EDIT_CLONE_BTN = "Customize Size & Style ->",
     M12_GRP_VIS_RULES = "2. Travel Suppressors & Out-of-Combat Opacity",
-    M12_VIS_HINT = "Bartender4-style logic: Main UnitFrames smoothly fade in whenever ANY checked condition below is true, and auto-hide once all checked conditions end.",
+    M12_VIS_HINT = "Main frames fade in whenever ANY checked condition below is active, and auto-hide when none apply.",
     M12_PORTRAIT_LBL = "Portrait:",
     M12_PORT_CIRCLE = "Circular Ring",
     M12_PORT_SQUARE = "Metro Square",
@@ -128,7 +132,14 @@ if SpArc.RegisterStrings then
     M12_COLOR_CLASS = "Class & Reaction",
     M12_COLOR_DARK = "Dark Obsidian",
     M12_COLOR_GRAD = "HP Gradient",
-    M12_GRP_VIS = "2. Show Main UnitFrames When (Bartender-Style Dynamic HUD):",
+    M12_COLOR_CUSTOM = "Custom Colors",
+    M12_SWATCH_OWN = "My HP",
+    M12_SWATCH_OTHER = "Others",
+    CK_UF_LOWHP_OWN = "Color MY bar on low HP",
+    CK_UF_LOWHP_OTHER = "Color TARGET / OTHER bars below %",
+    SL_UF_LOWHP_OWN = "My Low-HP Alert Threshold (%)",
+    SL_UF_LOWHP_OTHER = "Target / Other HP Threshold (%)",
+    M12_GRP_VIS = "2. Show Main UnitFrames When:",
     CK_VIS_COMBAT = "In Combat",
     CK_VIS_TARGET = "Has Target",
     CK_VIS_HURT = "HP < 100% (Healing)",
@@ -216,23 +227,34 @@ if SpArc.RegisterStrings then
     M12_LAYOUT_SIDE = "Динамика: Сбоку + Центр",
     M12_LAYOUT_STATIC = "Классика: На месте",
     MSG_LAYOUT_APPLIED = "|cffa335eeSpArc Динамический HUD:|r Включён режим: |cff00ff96%s|r (твоя личная раскладка сохранена под кнопкой «★ Моя раскладка»!).",
-    M12_SUBTAB_MAIN = "1. Внешний вид и Состав",
-    M12_SUBTAB_VIS = "2. Автоскрытие (Динамика)",
-    M12_SUBTAB_CLONES = "3. Дубли и Полоски (%d)",
-    M12_GRP_STYLE = "1. Стиль портрета, Окраска ХП и Основные размеры",
-    M12_GRP_FRAMES = "2. Включённые фреймы и Индикаторы аур",
-    M12_GRP_VIS_SHOW = "1. Показывать основные фреймы, когда активно ЛЮБОЕ из условий:",
+    M12_SUBTAB_MAIN = "1. Внешний вид и Цвета ХП",
+    M12_SUBTAB_VIS = "2. Видимость (Центр и Нижний)",
+    M12_SUBTAB_CLONES = "3. Конструктор дублей (%d)",
+    M12_GRP_STYLE = "1. Стиль портрета, Базовая окраска ХП и Размеры",
+    M12_GRP_LOWHP = "2. Тревожная окраска при низком ХП (Ниже X% красить полосу в красный / свой цвет)",
+    M12_GRP_FRAMES = "3. Включённые фреймы и Индикаторы аур",
+    M12_GRP_VIS_SHOW = "1. ОСНОВНЫЕ ФРЕЙМЫ (Центральный боевой HUD: Игрок, Цель и др.) — Когда показывать:",
+    M12_GRP_VIS_CLONE = "2. НИЖНЯЯ ПОЛОСКА / ДУБЛИ (Настраивается ОТДЕЛЬНО от центра!) — Когда показывать:",
+    M12_VIS_CLONE_SEL = "Полоска:",
+    M12_VIS_EDIT_CLONE_BTN = "Размеры и стиль дубля ->",
     M12_GRP_VIS_RULES = "2. Походные ограничители и Прозрачность вне боя",
-    M12_VIS_HINT = "Логика как в Bartender4: основные фреймы плавно появляются, когда срабатывает ХОТЯ БЫ ОДНА отмеченная галочка ниже, и прячутся, когда ни одно условие не активно.",
+    M12_VIS_HINT = "Основные фреймы появляются, когда активно ХОТЯ БЫ ОДНО отмеченное условие ниже, и скрываются, когда все условия сняты.",
     M12_PORTRAIT_LBL = "Портрет:",
     M12_PORT_CIRCLE = "Круг с кольцом",
     M12_PORT_SQUARE = "Квадрат Metro",
     M12_PORT_NONE = "Без портрета",
     M12_COLOR_LBL = "Окраска ХП:",
-    M12_COLOR_CLASS = "Цвет класса / реакции",
+    M12_COLOR_CLASS = "Класс / Реакция",
     M12_COLOR_DARK = "Тёмный обсидиан",
     M12_COLOR_GRAD = "Градиент ХП",
-    M12_GRP_VIS = "2. Когда показывать основные фреймы (Чекбоксы как в Bartender4):",
+    M12_COLOR_CUSTOM = "Свои цвета",
+    M12_SWATCH_OWN = "Свой ХП",
+    M12_SWATCH_OTHER = "Чужой ХП",
+    CK_UF_LOWHP_OWN = "Красить СВОЙ ХП при просадке",
+    CK_UF_LOWHP_OTHER = "Красить ЧУЖОЙ ХП ниже порога",
+    SL_UF_LOWHP_OWN = "Порог тревоги своего ХП (%)",
+    SL_UF_LOWHP_OTHER = "Порог ХП для чужих фреймов (%)",
+    M12_GRP_VIS = "2. Когда показывать основные фреймы:",
     CK_VIS_COMBAT = "В бою",
     CK_VIS_TARGET = "Есть цель (Target)",
     CK_VIS_HURT = "ХП не полное (< 100%)",
@@ -409,9 +431,16 @@ end
 ---------------------------------------------------------------------------------------
 --  2. UNIT COLOR & TEXT RESOLVERS (SECRET-SAFE 12.X)
 ---------------------------------------------------------------------------------------
-local function GetUnitBarColor(unit, colorMode, isDemo, demoIsHostile)
+local function GetUnitBarColor(unit, colorMode, isDemo, demoIsHostile, v)
   if colorMode == "DARK" then
     return COLOR_OBSIDIAN_DARK.r, COLOR_OBSIDIAN_DARK.g, COLOR_OBSIDIAN_DARK.b
+  end
+  if colorMode == "CUSTOM" then
+    local vis = v or DEFAULT_VISUAL
+    if unit == "player" or unit == "pet" then
+      return tonumber(vis.ufCustomPlayerR) or 0.72, tonumber(vis.ufCustomPlayerG) or 0.28, tonumber(vis.ufCustomPlayerB) or 0.98
+    end
+    return tonumber(vis.ufCustomOtherR) or 0.88, tonumber(vis.ufCustomOtherG) or 0.18, tonumber(vis.ufCustomOtherB) or 0.22
   end
   if colorMode == "GRADIENT" then
     if isDemo and not SafeBool(UnitExists, unit) then
@@ -1423,6 +1452,34 @@ local function UpdateSingleCastbarWidget(cbCont, unit, now, isDemo)
   SpArc.UpdateSecretSafeCastbar(cbCont, unit, now, isDemo)
 end
 
+local function EnsureThresholdColorCurve(f, baseR, baseG, baseB, lowR, lowG, lowB, threshPct)
+  if not (_G.C_CurveUtil and _G.C_CurveUtil.CreateColorCurve and _G.CreateColor) then
+    return nil
+  end
+  local sig = string.format("%.3f:%.3f:%.3f|%.3f:%.3f:%.3f|%d", baseR, baseG, baseB, lowR, lowG, lowB, threshPct)
+  if f._hpColorCurve and f._hpColorCurveSig == sig then
+    return f._hpColorCurve
+  end
+  local ok, curve = pcall(function()
+    local c = f._hpColorCurve or _G.C_CurveUtil.CreateColorCurve()
+    if c.ClearPoints then c:ClearPoints() end
+    local tFrac = math.max(0.01, math.min(0.98, threshPct / 100.0))
+    local lowC = _G.CreateColor(lowR, lowG, lowB, 1.0)
+    local baseC = _G.CreateColor(baseR, baseG, baseB, 1.0)
+    c:AddPoint(0.0, lowC)
+    c:AddPoint(tFrac, lowC)
+    c:AddPoint(math.min(1.0, tFrac + 0.002), baseC)
+    c:AddPoint(1.0, baseC)
+    return c
+  end)
+  if ok and curve then
+    f._hpColorCurve = curve
+    f._hpColorCurveSig = sig
+    return curve
+  end
+  return nil
+end
+
 local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
   if not f then return end
   local unit = f.unit
@@ -1435,8 +1492,44 @@ local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
   local v = db.visual or DEFAULT_VISUAL
   local colorMode = (cSpec and cSpec.colorMode) or v.ufColorMode or "CLASS"
   local demoHostile = (unit ~= "player" and unit ~= "pet" and not f.isParty)
-  local r, g, b = GetUnitBarColor(unit, colorMode, isDemo and not exists, demoHostile)
-  f.healthBar:SetStatusBarColor(r, g, b, 1.0)
+  local r, g, b = GetUnitBarColor(unit, colorMode, isDemo and not exists, demoHostile, v)
+  local isOwnUnit = (unit == "player" or unit == "pet")
+  local lowEnabled = isOwnUnit and (v.ufLowHpPlayerEnable ~= false) or (not isOwnUnit and v.ufLowHpOtherEnable ~= false)
+  local lowPct = isOwnUnit and (tonumber(v.ufLowHpPlayerPct) or 35) or (tonumber(v.ufLowHpOtherPct) or 30)
+  local lowR = isOwnUnit and (tonumber(v.ufLowHpPlayerR) or 0.96) or (tonumber(v.ufLowHpOtherR) or 1.00)
+  local lowG = isOwnUnit and (tonumber(v.ufLowHpPlayerG) or 0.12) or (tonumber(v.ufLowHpOtherG) or 0.18)
+  local lowB = isOwnUnit and (tonumber(v.ufLowHpPlayerB) or 0.18) or (tonumber(v.ufLowHpOtherB) or 0.12)
+  local usedCurveColor = false
+
+  if lowEnabled and exists and not SafeBool(UnitIsDeadOrGhost, unit) then
+    local okH1, rawHp = pcall(UnitHealth, unit)
+    local okH2, rawMax = pcall(UnitHealthMax, unit)
+    if okH1 and okH2 and rawHp ~= nil and rawMax ~= nil then
+      if not IsSecret(rawHp) and not IsSecret(rawMax) and type(rawHp) == "number" and type(rawMax) == "number" and rawMax > 0 then
+        if ((rawHp / rawMax) * 100) <= lowPct then
+          r, g, b = lowR, lowG, lowB
+        end
+      elseif _G.UnitHealthPercent then
+        local curve = EnsureThresholdColorCurve(f, r, g, b, lowR, lowG, lowB, lowPct)
+        if curve then
+          local okCol, colObj = pcall(_G.UnitHealthPercent, unit, true, curve)
+          if okCol and colObj and type(colObj) == "table" and colObj.GetRGB then
+            local okRGB, cr, cg, cb = pcall(colObj.GetRGB, colObj)
+            if okRGB and cr ~= nil and cg ~= nil and cb ~= nil then
+              pcall(f.healthBar.SetStatusBarColor, f.healthBar, cr, cg, cb, 1.0)
+              usedCurveColor = true
+            end
+          end
+        end
+        if not usedCurveColor and unit == "player" and _G.LowHealthFrame and _G.LowHealthFrame.IsShown and SafeBool(_G.LowHealthFrame.IsShown, _G.LowHealthFrame) then
+          r, g, b = lowR, lowG, lowB
+        end
+      end
+    end
+  end
+  if not usedCurveColor then
+    f.healthBar:SetStatusBarColor(r, g, b, 1.0)
+  end
 
   -- Portrait
   if f.portrait then
@@ -1648,7 +1741,7 @@ local function UpdateSingleUnitFrame(f, now, isDemo, cSpec)
 end
 
 ---------------------------------------------------------------------------------------
---  5. BARTENDER-STYLE DYNAMIC VISIBILITY ENGINE & MULTI-INSTANCE LAYOUT
+--  5. DYNAMIC HUD VISIBILITY ENGINE & MULTI-INSTANCE LAYOUT
 ---------------------------------------------------------------------------------------
 local lastHurtState = false
 local lastInstState = false

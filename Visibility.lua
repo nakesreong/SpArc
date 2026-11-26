@@ -1,14 +1,14 @@
 ---------------------------------------------------------------------------------------
---  SpArc/Visibility.lua — Bartender4-Style Zero-Taint Dynamic HUD Visibility Engine
+--  SpArc/Visibility.lua — Zero-Taint Dynamic HUD Visibility & State-Driver Compiler
 --  Authors: Gemini (Tiger) & Anya (5cr3am1ng5oul)
 ---------------------------------------------------------------------------------------
 --  @module Visibility
 --  @responsibility
 --    1. Evaluates player out-of-combat hurt state (`HP < 100%`), danger state (`HP <= 35%`),
 --       and Delve / Dungeon / Raid / PvP instance state in a 100% WoW 12.x Secret-Safe way.
---    2. Compiles Bartender4-style checkbox specifications (`visCombat`, `visTarget`, `visHurt`,
---       `visInstance`, `visGroup`, `visAlways`, `visOocOnly`, `visHideMounted`) into native C++
---       `RegisterStateDriver` macro conditionals for SecureUnitButton frames (zero combat taint!).
+--    2. Compiles human-readable visibility checkbox specifications (`visCombat`, `visTarget`,
+--       `visHurt`, `visInstance`, `visGroup`, `visAlways`, `visOocOnly`, `visHideMounted`)
+--       into native C++ `RegisterStateDriver` macro conditionals (zero combat taint!).
 --    3. Evaluates the same checkbox rules live for non-secure HUD frames (`ResourceBar`, `HUD`).
 ---------------------------------------------------------------------------------------
 local _G = _G

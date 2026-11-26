@@ -503,6 +503,46 @@ function SpArc.CreateFlatBorder(parent, thickness, r, g, b, a, levelOffset)
   return f
 end
 
+function SpArc.FormatColorHex(r, g, b)
+  local ri = math.max(0, math.min(255, math.floor((tonumber(r) or 1) * 255 + 0.5)))
+  local gi = math.max(0, math.min(255, math.floor((tonumber(g) or 1) * 255 + 0.5)))
+  local bi = math.max(0, math.min(255, math.floor((tonumber(b) or 1) * 255 + 0.5)))
+  return string.format("%02X%02X%02X", ri, gi, bi)
+end
+
+function SpArc.OpenColorPicker(r, g, b, onColorChanged)
+  local cpf = _G.ColorPickerFrame
+  if not cpf then return end
+  local prevR, prevG, prevB = tonumber(r) or 1, tonumber(g) or 1, tonumber(b) or 1
+  if cpf.SetupColorPickerAndShow then
+    cpf:SetupColorPickerAndShow({
+      r = prevR,
+      g = prevG,
+      b = prevB,
+      hasOpacity = false,
+      swatchFunc = function()
+        local nr, ng, nb = cpf:GetColorRGB()
+        if onColorChanged then onColorChanged(nr, ng, nb) end
+      end,
+      cancelFunc = function()
+        if onColorChanged then onColorChanged(prevR, prevG, prevB) end
+      end,
+    })
+  else
+    cpf.hasOpacity = false
+    cpf.func = function()
+      local nr, ng, nb = cpf:GetColorRGB()
+      if onColorChanged then onColorChanged(nr, ng, nb) end
+    end
+    cpf.cancelFunc = function()
+      if onColorChanged then onColorChanged(prevR, prevG, prevB) end
+    end
+    cpf:SetColorRGB(prevR, prevG, prevB)
+    cpf:Hide()
+    cpf:Show()
+  end
+end
+
 local CYR_UPPER_TO_LOWER = {
   ["\208\129"] = "\209\145", -- Ё -> ё
 }
@@ -766,6 +806,22 @@ SpArc.DEFAULT_VISUAL = {
   ufVisHideMounted = true,
   ufPortraitStyle = "CIRCLE",
   ufColorMode = "CLASS",
+  ufCustomPlayerR = 0.72,
+  ufCustomPlayerG = 0.28,
+  ufCustomPlayerB = 0.98,
+  ufCustomOtherR = 0.88,
+  ufCustomOtherG = 0.18,
+  ufCustomOtherB = 0.22,
+  ufLowHpPlayerEnable = true,
+  ufLowHpPlayerPct = 35,
+  ufLowHpPlayerR = 0.96,
+  ufLowHpPlayerG = 0.12,
+  ufLowHpPlayerB = 0.18,
+  ufLowHpOtherEnable = true,
+  ufLowHpOtherPct = 30,
+  ufLowHpOtherR = 1.00,
+  ufLowHpOtherG = 0.18,
+  ufLowHpOtherB = 0.12,
   ufShowPowerBar = true,
   ufShowTargetCastbar = true,
   ufShowTargetAuras = true,
@@ -1101,6 +1157,10 @@ end
 local UF_SNAPSHOT_KEYS = {
   "ufWidth", "ufHeight", "ufPortraitSize", "ufFontSize", "ufTargetCastHeight", "ufOocAlpha",
   "ufPortraitStyle", "ufColorMode",
+  "ufCustomPlayerR", "ufCustomPlayerG", "ufCustomPlayerB",
+  "ufCustomOtherR", "ufCustomOtherG", "ufCustomOtherB",
+  "ufLowHpPlayerEnable", "ufLowHpPlayerPct", "ufLowHpPlayerR", "ufLowHpPlayerG", "ufLowHpPlayerB",
+  "ufLowHpOtherEnable", "ufLowHpOtherPct", "ufLowHpOtherR", "ufLowHpOtherG", "ufLowHpOtherB",
   "ufPlayerX", "ufPlayerY", "ufTargetX", "ufTargetY", "ufTargetCastX", "ufTargetCastY",
   "ufToTX", "ufToTY", "ufFocusX", "ufFocusY", "ufPetX", "ufPetY",
   "ufPartyX", "ufPartyY", "ufBossX", "ufBossY",
@@ -1522,72 +1582,11 @@ function SpArc:EnsureDB(forceReinit)
     end
     db._smartTabDefaultOffV1 = true
   end
-  if not db._restoredPriestUFLayoutV2911 then
-    local pTarget = db.profiles and db.profiles["Ньарлатхотеп - Пиратская Бухта"]
-    if type(pTarget) == "table" and type(pTarget.visual) == "table" then
-      local pv = pTarget.visual
-      pv.ufWidth = 200
-      pv.ufHeight = 40
-      pv.ufPortraitSize = 48
-      pv.ufFontSize = 12
-      pv.ufTargetCastHeight = 16
-      pv.ufOocAlpha = 0.85
-      pv.ufPortraitStyle = "CIRCLE"
-      pv.ufColorMode = "CLASS"
-      pv.ufPlayerX, pv.ufPlayerY = -111, -205
-      pv.ufTargetX, pv.ufTargetY = 109, 250
-      pv.ufTargetCastX, pv.ufTargetCastY = 87, 212
-      pv.ufToTX, pv.ufToTY = 266, 180
-      pv.ufFocusX, pv.ufFocusY = -234, -168
-      pv.ufPetX, pv.ufPetY = -315, -283
-      pv.ufPartyX, pv.ufPartyY = -457, 66
-      pv.ufBossX, pv.ufBossY = 508, -50
-      pv.ufVisAlways = false
-      pv.ufVisCombat = true
-      pv.ufVisTarget = true
-      pv.ufVisHurt = true
-      pv.ufVisInstance = false
-      pv.ufVisGroup = false
-      pv.ufVisOocOnly = false
-      pv.ufVisHideMounted = true
-      pv.ufClones = {
-        {
-          enabled = true,
-          unit = "player",
-          x = -3,
-          y = -578,
-          width = 452,
-          height = 25,
-          portraitStyle = "NONE",
-          portraitSide = "LEFT",
-          colorMode = "CLASS",
-          hpTextMode = "PERCENT",
-          showName = false,
-          showPower = false,
-          showAuras = false,
-          clickThrough = true,
-          fontSize = 10,
-          alpha = 0.90,
-          visAlways = true,
-          visCombat = false,
-          visTarget = true,
-          visHurt = true,
-          visInstance = true,
-          visGroup = false,
-          visOocOnly = true,
-          visHideMounted = true,
-        },
-      }
-      pv.ufLayoutPreset = "CUSTOM"
-      SpArc:SaveUserUFSnapshot(pv)
+  for _, pObj in pairs(db.profiles or {}) do
+    if type(pObj) == "table" and type(pObj.visual) == "table" and type(pObj.visual.ufSavedCustomSnapshot) ~= "table" then
+      pObj.visual.ufLayoutPreset = "CUSTOM"
+      SpArc:SaveUserUFSnapshot(pObj.visual)
     end
-    for _, pObj in pairs(db.profiles or {}) do
-      if type(pObj) == "table" and type(pObj.visual) == "table" and type(pObj.visual.ufSavedCustomSnapshot) ~= "table" then
-        pObj.visual.ufLayoutPreset = pObj.visual.ufLayoutPreset or "CUSTOM"
-        SpArc:SaveUserUFSnapshot(pObj.visual)
-      end
-    end
-    db._restoredPriestUFLayoutV2911 = true
   end
   cachedDB = db
   SpArc:ApplyGlobalFonts()

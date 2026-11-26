@@ -1331,6 +1331,8 @@ function SpArc:SyncExternalNameplateAddons()
   end
   if enabled and C_CVar and C_CVar.SetCVar and not (InCombatLockdown and InCombatLockdown()) then
     pcall(C_CVar.SetCVar, "nameplateShowEnemies", "1")
+    pcall(C_CVar.SetCVar, "nameplateShowEnemyMinus", "1")
+    pcall(C_CVar.SetCVar, "nameplateShowEnemyMinions", "1")
     local db = SpArc:EnsureDB()
     local vis = (db and db.visual) or SpArc.DEFAULT_VISUAL
     if vis.npShowFriendlyPlayers ~= false or vis.npShowFriendlyNPCs == true or vis.npShowQuestNPCs ~= false then

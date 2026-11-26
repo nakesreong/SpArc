@@ -1174,9 +1174,20 @@ local function IsPlayerShaman()
   return false
 end
 
+local function IsPlayerPriest()
+  if _G.UnitClass then
+    local okC, _, cls = pcall(_G.UnitClass, "player")
+    if okC and not SpArc.IsSecret(cls) and type(cls) == "string" then
+      return (cls == "PRIEST")
+    end
+  end
+  return false
+end
+
 local function BuildUnshiftInteractMacro()
   SyncElvUIEnchantButtons()
   local isShaman = IsPlayerShaman()
+  local isPriest = IsPlayerPriest()
   local lsName = GetSafeSpellName(192106, "Щит молний", "Lightning Shield")
   local esName = GetSafeSpellName(974, "Щит земли", "Earth Shield")
   local wsName = GetSafeSpellName(52127, "Водный щит", "Water Shield")
@@ -1184,7 +1195,7 @@ local function BuildUnshiftInteractMacro()
     BASE_INTERACT_MACRO,
     "/stopmacro [combat]",
   }
-  if not isShaman then
+  if not isShaman and not isPriest then
     lines[#lines + 1] = "/cancelform [nocombat,nostealth,noflying][nocombat,nostealth,mounted]"
   end
   lines[#lines + 1] = "/cancelaura " .. lsName
@@ -1290,8 +1301,9 @@ local function IsInCosmeticCombatForm()
     return true
   end
 
-  -- Never treat Shaman Ghost Wolf (Призрачный волк) as a combat form to cancel on E
-  if IsPlayerShaman() then
+  -- Never treat Shaman Ghost Wolf (Призрачный волк) or Priest Shadowform (Облик Тьмы) as a form to cancel on E!
+  -- (Keeping E on native INTERACTTARGET in Shadowform also guarantees E never gets locked on macro mode if combat starts suddenly!)
+  if IsPlayerShaman() or IsPlayerPriest() then
     return false
   end
 

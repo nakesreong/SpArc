@@ -1106,8 +1106,9 @@ smartTabBtn:RegisterForClicks("AnyDown")
 smartTabBtn:SetAttribute("type", "macro")
 
 local BOSS_TARGET_LINE = "/target [@boss1,harm,nodead][@boss2,harm,nodead][@boss3,harm,nodead][@boss4,harm,nodead][@boss5,harm,nodead]"
-local DEFAULT_PVE_TAB_MACRO = "/targetenemy\n" .. BOSS_TARGET_LINE
-local DEFAULT_PVP_TAB_MACRO = "/targetenemyplayer\n" .. BOSS_TARGET_LINE
+-- Smart Tab: grabs Boss first when no live enemy is targeted, then freely cycles adds/minions on subsequent Tab presses!
+local DEFAULT_PVE_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemy [harm,nodead]\n/stopmacro [harm,nodead]\n" .. BOSS_TARGET_LINE .. "\n/targetenemy [noharm][dead]"
+local DEFAULT_PVP_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemyplayer [harm,nodead]\n/stopmacro [harm,nodead]\n" .. BOSS_TARGET_LINE .. "\n/targetenemyplayer [noharm][dead]"
 smartTabBtn:SetAttribute("macrotext", DEFAULT_PVE_TAB_MACRO)
 
 local function IsInArenaOrBattleground()

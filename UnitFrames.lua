@@ -2380,12 +2380,16 @@ ufDriver:RegisterEvent("UNIT_AURA")
 ufDriver:RegisterEvent("UNIT_HEALTH")
 ufDriver:RegisterEvent("UNIT_MAXHEALTH")
 ufDriver:RegisterEvent("UNIT_ABSORB_AMOUNT_CHANGED")
+pcall(ufDriver.RegisterEvent, ufDriver, "PVP_MATCH_STATE_CHANGED")
+pcall(ufDriver.RegisterEvent, ufDriver, "ARENA_PREP_OPPONENT_SPECIALIZATIONS")
+pcall(ufDriver.RegisterEvent, ufDriver, "ARENA_OPPONENT_UPDATE")
 
 local lastUFTick = 0
 local lastWatchDemoState = false
 
 ufDriver:SetScript("OnEvent", function(_, event, arg1)
-  if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" or event == "ZONE_CHANGED_NEW_AREA" then
+  if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" or event == "ZONE_CHANGED_NEW_AREA"
+      or event == "PVP_MATCH_STATE_CHANGED" or event == "ARENA_PREP_OPPONENT_SPECIALIZATIONS" or event == "ARENA_OPPONENT_UPDATE" then
     if not (InCombatLockdown and InCombatLockdown()) then
       SpArc:ApplyUnitFramesSettings()
     else
@@ -2561,6 +2565,7 @@ function SpArc:ApplyDynamicHUDLayoutPreset(presetKey)
     v.ufVisCombat = true
     v.ufVisTarget = true
     v.ufVisHurt = true
+    v.ufVisInstance = true
     v.ufVisOocOnly = false
     v.ufVisHideMounted = true
     v.ufClones[1] = SpArc:CreateClonePresetSpec("SIDE")
@@ -2573,6 +2578,7 @@ function SpArc:ApplyDynamicHUDLayoutPreset(presetKey)
     v.ufVisCombat = true
     v.ufVisTarget = true
     v.ufVisHurt = true
+    v.ufVisInstance = true
     v.ufVisOocOnly = false
     v.ufVisHideMounted = true
     if type(v.ufClones[1]) == "table" and v.ufClones[1].unit == "player" and v.ufClones[1].visOocOnly then
@@ -2587,6 +2593,7 @@ function SpArc:ApplyDynamicHUDLayoutPreset(presetKey)
     v.ufVisCombat = true
     v.ufVisTarget = true
     v.ufVisHurt = true
+    v.ufVisInstance = true
     v.ufVisOocOnly = false
     v.ufVisHideMounted = true
     v.ufClones[1] = SpArc:CreateClonePresetSpec("BOTTOM")

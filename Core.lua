@@ -747,7 +747,7 @@ SpArc.DEFAULT_VISUAL = {
   macroGenIncludeSpec = true,
   macroGenTemplate = "#showtooltip\n/stopmacro [flying]\n/cast [@target] spell",
   smartBossTab = false,
-  smartTabPlayers = false,
+  smartTabPlayers = true,
   autoUnshiftOutOfCombat = true,
   keepFormsInInstances = true,
   enableNameplates = true,
@@ -800,7 +800,7 @@ SpArc.DEFAULT_VISUAL = {
   ufVisCombat = true,
   ufVisTarget = true,
   ufVisHurt = true,
-  ufVisInstance = false,
+  ufVisInstance = true,
   ufVisGroup = false,
   ufVisOocOnly = false,
   ufVisHideMounted = true,
@@ -1216,6 +1216,14 @@ local function EnsureUFClonesAndVisMigration(vis)
       vis.ufVisAlways = true
     end
     vis._ufBartenderVisMigratedV1 = true
+  end
+  if not vis._pvpShuffleVisTabMigratedV1 then
+    vis.ufVisInstance = true
+    vis.smartTabPlayers = true
+    if type(vis.ufSavedCustomSnapshot) == "table" then
+      vis.ufSavedCustomSnapshot.ufVisInstance = true
+    end
+    vis._pvpShuffleVisTabMigratedV1 = true
   end
   if not vis._ufClonesSeededV1 then
     if type(vis.ufClones) ~= "table" or #vis.ufClones == 0 then

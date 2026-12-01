@@ -1129,8 +1129,12 @@ function SpArc:BuildRotationQueue(maxSlots)
     end
 
     if not handledDynamicSlot1 then
+      local prevQueuedKey = (qCount > 0 and queue[qCount] and queue[qCount].key) or nil
       if not pickedKey then
-        pickedKey, pickedRule = PickMatchingRule(step, false, nil, step == 1 and "exclude" or "any")
+        pickedKey, pickedRule = PickMatchingRule(step, false, prevQueuedKey, "exclude")
+        if not pickedKey and step >= 2 then
+          pickedKey, pickedRule = PickMatchingRule(step, false, prevQueuedKey, "any")
+        end
       end
 
       if not pickedKey and step == 1 then
@@ -1143,7 +1147,7 @@ function SpArc:BuildRotationQueue(maxSlots)
       -- Cooldown Lookahead Fast-Forward: if all bound rotational rules in .MD are currently on cooldown,
       -- advance virtual time to the soonest rotational cooldown so Slots #2..#N show the upcoming priority order
       if not pickedKey then
-        local prevKey = (qCount > 0 and queue[qCount] and queue[qCount].key) or nil
+        local prevKey = prevQueuedKey
         for _ = 1, 3 do
           local minWaitDiff = nil
           local minWaitAny = nil
@@ -1169,9 +1173,9 @@ function SpArc:BuildRotationQueue(maxSlots)
           end
           AdvanceSimTime(minWait + 0.01)
           RefreshSimReady(2)
-          pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "any")
+          pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "exclude")
           if not pickedKey then
-            pickedKey, pickedRule = PickMatchingRule(step, false, nil, "any")
+            pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "any")
           end
           if pickedKey then
             break
@@ -1180,12 +1184,12 @@ function SpArc:BuildRotationQueue(maxSlots)
       end
 
       -- Weave repeatable builders/spenders/multi-charge skills into remaining lookahead slots (#2..#N)
-      -- when all distinct ready spells have already been queued once, preferring alternation (sp ~= prevKey)
+      -- when all distinct ready spells have already been queued once, strictly preventing adjacent duplicates (`sp ~= prevKey`)
       if not pickedKey and step >= 2 then
-        local prevKey = (qCount > 0 and queue[qCount] and queue[qCount].key) or nil
-        pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "any", false, true)
+        local prevKey = prevQueuedKey
+        pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "exclude", false, true)
         if not pickedKey then
-          pickedKey, pickedRule = PickMatchingRule(step, false, nil, "any", false, true)
+          pickedKey, pickedRule = PickMatchingRule(step, false, prevKey, "any", false, true)
         end
       end
 

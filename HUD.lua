@@ -1105,16 +1105,33 @@ local smartTabBtn = CreateFrame("Button", "SpArcSmartTabButton", UIParent, "Secu
 smartTabBtn:RegisterForClicks("AnyDown")
 smartTabBtn:SetAttribute("type", "macro")
 
+local smartTabPrevBtn = CreateFrame("Button", "SpArcSmartTabPrevButton", UIParent, "SecureActionButtonTemplate")
+smartTabPrevBtn:RegisterForClicks("AnyDown")
+smartTabPrevBtn:SetAttribute("type", "macro")
+
 local BOSS_TARGET_LINE = "/target [@boss1,harm,nodead][@boss2,harm,nodead][@boss3,harm,nodead][@boss4,harm,nodead][@boss5,harm,nodead]"
 -- Smart Tab: grabs Boss first when no live enemy is targeted, then freely cycles adds/minions on subsequent Tab presses!
 local DEFAULT_PVE_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemy [harm,nodead]\n/stopmacro [harm,nodead]\n" .. BOSS_TARGET_LINE .. "\n/targetenemy [noharm][dead]"
-local DEFAULT_PVP_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemyplayer [harm,nodead]\n/stopmacro [harm,nodead]\n" .. BOSS_TARGET_LINE .. "\n/targetenemyplayer [noharm][dead]"
+-- PvP Arena/BG Tab: pure engine `/targetenemyplayer` — 100% ignores Monk Statues/Pillars, Totems, Psyfiends, Pets & Guardians!
+local DEFAULT_PVP_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemyplayer"
+local DEFAULT_PVP_PREV_TAB_MACRO = "/cleartarget [dead][help]\n/targetenemyplayer 1"
 smartTabBtn:SetAttribute("macrotext", DEFAULT_PVE_TAB_MACRO)
+smartTabPrevBtn:SetAttribute("macrotext", DEFAULT_PVP_PREV_TAB_MACRO)
 
 local function IsInArenaOrBattleground()
+  if _G.C_PvP then
+    local pvp = _G.C_PvP
+    if (pvp.IsSoloShuffle and SafeBool(pvp.IsSoloShuffle))
+      or (pvp.IsRatedSoloShuffle and SafeBool(pvp.IsRatedSoloShuffle))
+      or (pvp.IsArena and SafeBool(pvp.IsArena))
+      or (pvp.IsBattleground and SafeBool(pvp.IsBattleground))
+      or (pvp.IsInBrawl and SafeBool(pvp.IsInBrawl)) then
+      return true
+    end
+  end
   if _G.IsInInstance then
     local okI, inInst, instType = pcall(_G.IsInInstance)
-    if okI and inInst and (instType == "arena" or instType == "pvp") then
+    if okI and (instType == "arena" or instType == "pvp" or (inInst and (instType == "arena" or instType == "pvp"))) then
       return true
     end
   end
@@ -1125,7 +1142,7 @@ local function GetSmartTabFlags()
   local db = SpArc:EnsureDB()
   local v = db and db.visual
   local pveTab = (v and v.smartBossTab == true) or false
-  local pvpPlayers = (v and v.smartTabPlayers == true) or false
+  local pvpPlayers = not (v and v.smartTabPlayers == false)
   return pveTab, pvpPlayers, IsInArenaOrBattleground()
 end
 
@@ -1232,6 +1249,11 @@ local lastPriorityTokenIdx = 0
 
 local function PickBestOutOfLockdownTabMacro()
   local pveTab, pvpPlayers, inPvPInstance = GetSmartTabFlags()
+  -- In Arena / Solo Shuffle / Battlegrounds: ALWAYS keep pure `/targetenemyplayer`!
+  -- Never overwrite `macrotext` with `[@nameplateX]`, which could get locked by `InCombatLockdown` and target Monk Statues/Totems!
+  if pvpPlayers and inPvPInstance then
+    return DEFAULT_PVP_TAB_MACRO
+  end
   -- 1. Hard boss1..boss5 check first when PvE Smart-Tab is on
   if pveTab then
     for i = 1, 5 do
@@ -1332,8 +1354,23 @@ function SpArc:ApplySmartBossTabBinding()
       pcall(_G.C_CVar.SetCVar, "TargetPriorityCombatLockHighlight", "1")
     end
     smartTabBtn:SetAttribute("macrotext", BuildContextualCombatTabMacro())
+    smartTabPrevBtn:SetAttribute("macrotext", DEFAULT_PVP_PREV_TAB_MACRO)
     if _G.SetOverrideBindingClick then
       pcall(_G.SetOverrideBindingClick, smartTabBtn, true, "TAB", "SpArcSmartTabButton", "LeftButton")
+      if activePvPNow then
+        pcall(_G.SetOverrideBindingClick, smartTabBtn, true, "SHIFT-TAB", "SpArcSmartTabPrevButton", "LeftButton")
+        if _G.GetBindingKey then
+          local okB, k1, k2 = pcall(_G.GetBindingKey, "TARGETNEARESTENEMY")
+          if okB then
+            if k1 and not IsSecret(k1) and k1 ~= "" then
+              pcall(_G.SetOverrideBindingClick, smartTabBtn, true, k1, "SpArcSmartTabButton", "LeftButton")
+            end
+            if k2 and not IsSecret(k2) and k2 ~= "" then
+              pcall(_G.SetOverrideBindingClick, smartTabBtn, true, k2, "SpArcSmartTabButton", "LeftButton")
+            end
+          end
+        end
+      end
     end
   else
     if _G.C_CVar and _G.C_CVar.SetCVar then
@@ -1348,11 +1385,14 @@ smartTabEventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 smartTabEventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 smartTabEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 smartTabEventFrame:RegisterEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+pcall(smartTabEventFrame.RegisterEvent, smartTabEventFrame, "PVP_MATCH_STATE_CHANGED")
+pcall(smartTabEventFrame.RegisterEvent, smartTabEventFrame, "ARENA_PREP_OPPONENT_SPECIALIZATIONS")
 smartTabEventFrame:SetScript("OnEvent", function(_, event)
   if _G.InCombatLockdown and _G.InCombatLockdown() then
     return
   end
-  if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_REGEN_ENABLED" then
+  if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_REGEN_ENABLED"
+      or event == "PVP_MATCH_STATE_CHANGED" or event == "ARENA_PREP_OPPONENT_SPECIALIZATIONS" then
     SpArc:ApplySmartBossTabBinding()
   else
     smartTabBtn:SetAttribute("macrotext", BuildContextualCombatTabMacro())

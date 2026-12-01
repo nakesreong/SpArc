@@ -72,6 +72,17 @@ function SpArc:IsPlayerInInstanceSafe()
     cachedInstState = true
     return true
   end
+  if _G.C_PvP then
+    local pvp = _G.C_PvP
+    if (pvp.IsSoloShuffle and SafeBool(pvp.IsSoloShuffle))
+      or (pvp.IsRatedSoloShuffle and SafeBool(pvp.IsRatedSoloShuffle))
+      or (pvp.IsArena and SafeBool(pvp.IsArena))
+      or (pvp.IsBattleground and SafeBool(pvp.IsBattleground))
+      or (pvp.IsInBrawl and SafeBool(pvp.IsInBrawl)) then
+      cachedInstState = true
+      return true
+    end
+  end
   if IsInInstance then
     local ok, inInst, instType = pcall(IsInInstance)
     if ok and not IsSecret(inInst) then
@@ -98,7 +109,7 @@ function SpArc:MainVisualToVisSpec(v)
     visCombat      = (v.ufVisCombat ~= false),
     visTarget      = (v.ufVisTarget ~= false),
     visHurt        = (v.ufVisHurt ~= false),
-    visInstance    = (v.ufVisInstance == true),
+    visInstance    = (v.ufVisInstance ~= false),
     visGroup       = (v.ufVisGroup == true),
     visOocOnly     = (v.ufVisOocOnly == true),
     visHideMounted = (v.ufVisHideMounted ~= false),
@@ -130,10 +141,15 @@ function SpArc:BuildStateDriverMacro(unit, visSpec, curHurt, curInst)
   end
 
   if visSpec.visHideMounted ~= false then
-    parts[#parts + 1] = "[mounted][flying][vehicleui][overridebar] hide"
+    if curInst then
+      -- Inside Solo Shuffle / Arena / BG / Dungeons / Raids, sitting on a mount before gates open must NOT hide UnitFrames!
+      parts[#parts + 1] = "[vehicleui][overridebar] hide"
+    else
+      parts[#parts + 1] = "[mounted][flying][vehicleui][overridebar] hide"
+    end
   end
 
-  if visSpec.visAlways or (visSpec.visHurt and curHurt) or (visSpec.visInstance and curInst) then
+  if visSpec.visAlways or (visSpec.visHurt and curHurt) or (visSpec.visInstance ~= false and curInst) then
     parts[#parts + 1] = "show"
     return table.concat(parts, "; ")
   end
@@ -164,15 +180,21 @@ function SpArc:EvaluateLiveVisibility(visSpec)
   if not visSpec.visOocOnly and visSpec.visCombat ~= false and inCombat then
     return true
   end
+  local curInst = SpArc:IsPlayerInInstanceSafe()
   if visSpec.visHideMounted ~= false then
-    local mounted = SafeBool(IsMounted) or SafeBool(IsFlying) or SafeBool(UnitInVehicle, "player") or SafeBool(HasOverrideActionBar)
+    local mounted = false
+    if curInst then
+      mounted = SafeBool(UnitInVehicle, "player") or SafeBool(HasOverrideActionBar)
+    else
+      mounted = SafeBool(IsMounted) or SafeBool(IsFlying) or SafeBool(UnitInVehicle, "player") or SafeBool(HasOverrideActionBar)
+    end
     if mounted then
       return false
     end
   end
   if visSpec.visAlways then return true end
   if visSpec.visHurt and SpArc:IsPlayerHurtSafe() then return true end
-  if visSpec.visInstance and SpArc:IsPlayerInInstanceSafe() then return true end
+  if visSpec.visInstance ~= false and curInst then return true end
   if visSpec.visTarget and SafeBool(UnitExists, "target") then return true end
   if visSpec.visGroup and (SafeBool(IsInGroup) or SafeBool(IsInRaid)) then return true end
   return false

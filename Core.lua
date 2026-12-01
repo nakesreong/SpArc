@@ -22,7 +22,7 @@ _G.SpArcLoaded = true
 _G.SparkArcLoaded = true
 
 SpArc.VERSION = "2.9.11"
-SpArc.PROFILE_SCHEMA_VERSION = 42
+SpArc.PROFILE_SCHEMA_VERSION = 43
 if SpArc.testMode == nil then
   SpArc.testMode = false
 end
@@ -956,6 +956,25 @@ function SpArc:IsTargetPvP(unit)
   return false
 end
 
+function SpArc:IsInArenaNow()
+  if SpArc.testMode then return true end
+  if _G.C_PvP then
+    local pvp = _G.C_PvP
+    if (pvp.IsSoloShuffle and SpArc.SafeBool(pvp.IsSoloShuffle))
+      or (pvp.IsRatedSoloShuffle and SpArc.SafeBool(pvp.IsRatedSoloShuffle))
+      or (pvp.IsArena and SpArc.SafeBool(pvp.IsArena)) then
+      return true
+    end
+  end
+  if _G.IsInInstance then
+    local ok, _, instType = pcall(_G.IsInInstance)
+    if ok and not SpArc.IsSecret(instType) and instType == "arena" then
+      return true
+    end
+  end
+  return false
+end
+
 function SpArc:IsBossRotationEnabled()
   local db = SpArc:EnsureDB()
   if not (db and db.visual and db.visual.enableBossRotation ~= false) then
@@ -964,7 +983,14 @@ function SpArc:IsBossRotationEnabled()
   if db.mode == "BOSS" then
     return true
   end
-  return SpArc:IsTargetBossOrRare("target")
+  if SpArc:IsTargetBossOrRare("target") then
+    return true
+  end
+  -- Enemy players in Arena / BG / World PvP are full priority burst targets (never pets/totems!)
+  if db.visual.enablePvPRotation ~= false and SpArc:IsTargetPvP("target") then
+    return true
+  end
+  return false
 end
 
 function SpArc:IsPvPRotationEnabled()
@@ -972,7 +998,17 @@ function SpArc:IsPvPRotationEnabled()
   if not (db and db.visual and db.visual.enablePvPRotation ~= false) then
     return false
   end
-  return SpArc:IsTargetPvP("target")
+  if db.mode == "PVP" then
+    return true
+  end
+  if SpArc:IsTargetPvP("target") then
+    return true
+  end
+  -- Inside Arena / Solo Shuffle with no current target (e.g. pre-target or ally CC dispel / off-target healer kick), keep PvP rules active
+  if not (_G.UnitExists and SpArc.SafeBool(_G.UnitExists, "target")) and SpArc:IsInArenaNow() then
+    return true
+  end
+  return false
 end
 
 function SpArc:IsNameplatesEnabled()

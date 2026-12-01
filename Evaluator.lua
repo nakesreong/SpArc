@@ -127,6 +127,9 @@ function SpArc:SyncSpellDefsFromProfile(parsed, presetID)
       dst.burstDuration = spDef.burstDuration
       dst.isBossSkill = spDef.isBossSkill
       dst.isPvPSkill = spDef.isPvPSkill
+      dst.isPvPTalent = spDef.isPvPTalent
+      dst.isDispel = spDef.isDispel
+      dst.isMassDispel = spDef.isMassDispel
       dst.isInterrupt = spDef.isInterrupt
       dst.overrideAssist = spDef.overrideAssist or (parsed.overrideAssist and parsed.overrideAssist[k]) or false
     end
@@ -340,13 +343,28 @@ local STATIC_CLAUSES = {
   ["PVP"]                              = { op = "CTX_BOOL", field = "pvpMode", inv = false },
   ["player.pvp_mode"]                  = { op = "CTX_BOOL", field = "pvpMode", inv = false },
   ["PVP_MODE"]                         = { op = "CTX_BOOL", field = "pvpMode", inv = false },
+  ["healer.casting_interruptible"]     = { op = "CTX_BOOL", field = "healerCastingInterruptible", inv = false },
+  ["healer.interruptible"]             = { op = "CTX_BOOL", field = "healerCastingInterruptible", inv = false },
+  ["focus.casting_interruptible"]      = { op = "CTX_BOOL", field = "focusCastingInterruptible", inv = false },
+  ["focus.interruptible"]              = { op = "CTX_BOOL", field = "focusCastingInterruptible", inv = false },
+  ["arena.casting_interruptible"]      = { op = "CTX_BOOL", field = "anyCastingInterruptible", inv = false },
+  ["any.casting_interruptible"]        = { op = "CTX_BOOL", field = "anyCastingInterruptible", inv = false },
   ["target.casting_interruptible"]     = { op = "CTX_BOOL", field = "targetCastingInterruptible", inv = false },
   ["target.interruptible"]             = { op = "CTX_BOOL", field = "targetCastingInterruptible", inv = false },
-  ["INTERRUPTIBLE"]                    = { op = "CTX_BOOL", field = "targetCastingInterruptible", inv = false },
+  ["INTERRUPTIBLE"]                    = { op = "CTX_BOOL", field = "anyCastingInterruptible", inv = false },
   ["target.casting_uninterruptible"]   = { op = "UNINTERRUPTIBLE" },
   ["UNINTERRUPTIBLE"]                  = { op = "UNINTERRUPTIBLE" },
   ["target.is_casting"]                = { op = "CTX_BOOL", field = "targetIsCasting", inv = false },
   ["target.casting"]                   = { op = "CTX_BOOL", field = "targetIsCasting", inv = false },
+  ["can_mass_dispel"]                  = { op = "CTX_BOOL", field = "canMassDispel", inv = false },
+  ["arena.can_mass_dispel"]            = { op = "CTX_BOOL", field = "canMassDispel", inv = false },
+  ["target.has_priority_purge"]        = { op = "CTX_BOOL", field = "targetHasPriorityPurge", inv = false },
+  ["target.priority_purge"]            = { op = "CTX_BOOL", field = "targetHasPriorityPurge", inv = false },
+  ["target.can_purge"]                 = { op = "CTX_BOOL", field = "targetCanPurge", inv = false },
+  ["target.dispellable_magic"]         = { op = "CTX_BOOL", field = "targetCanPurge", inv = false },
+  ["target.can_dispel"]                = { op = "CTX_BOOL", field = "targetCanPurge", inv = false },
+  ["ally.can_dispel"]                  = { op = "CTX_BOOL", field = "allyCanDispel", inv = false },
+  ["player.can_dispel"]                = { op = "CTX_BOOL", field = "allyCanDispel", inv = false },
 }
 
 local CTX_NUM_FIELDS = {
@@ -782,13 +800,21 @@ function SpArc:BuildRotationQueue(maxSlots)
   simCtx.canPickPocket = (SpArc.CanPickPocketTarget and SpArc:CanPickPocketTarget(now)) or false
   simCtx.bossMode = (SpArc.IsBossRotationEnabled and SpArc:IsBossRotationEnabled()) or false
   simCtx.pvpMode = (SpArc.IsPvPRotationEnabled and SpArc:IsPvPRotationEnabled()) or false
-  local tCast, tInt, _, _, _, _, _, _, rawNotInt = false, false, false, nil, nil, 0, 0, nil, nil
-  if SpArc.GetUnitCastInterruptState then
-    tCast, tInt, _, _, _, _, _, _, rawNotInt = SpArc:GetUnitCastInterruptState("target", now)
-  end
-  local isSecretCastInt = (tCast and rawNotInt ~= nil and IsSecret(rawNotInt)) or false
-  simCtx.targetIsCasting = tCast or false
-  simCtx.targetCastingInterruptible = (tCast and not isSecretCastInt and tInt) or false
+
+  local intCtx = SpArc.GetArenaInterruptContext and SpArc:GetArenaInterruptContext(now) or nil
+  local dispCtx = SpArc.GetArenaDispelContext and SpArc:GetArenaDispelContext(now) or nil
+
+  simCtx.targetIsCasting = (intCtx and intCtx.targetIsCasting) or false
+  simCtx.targetCastingInterruptible = (intCtx and intCtx.targetCastingInterruptible) or false
+  simCtx.healerCastingInterruptible = (intCtx and intCtx.healerCastingInterruptible) or false
+  simCtx.focusCastingInterruptible = (intCtx and intCtx.focusCastingInterruptible) or false
+  simCtx.anyCastingInterruptible = (intCtx and intCtx.anyCastingInterruptible) or false
+
+  simCtx.canMassDispel = (dispCtx and dispCtx.canMassDispel) or false
+  simCtx.targetHasPriorityPurge = (dispCtx and dispCtx.targetHasPriorityPurge) or false
+  simCtx.targetCanPurge = (dispCtx and dispCtx.targetCanPurge) or false
+  simCtx.allyCanDispel = (dispCtx and dispCtx.allyCanDispel) or false
+
   simCtx.insanity = simInsanity
   simCtx.comboPoints = math.floor(simInsanity / 20)
   simCtx.energy = simEnergy
@@ -796,6 +822,53 @@ function SpArc:BuildRotationQueue(maxSlots)
   simCtx.targetHP = (SpArc.GetTargetHPPercent and SpArc:GetTargetHPPercent()) or 100
   simCtx.auraRem = simAuraRem
   simCtx.auraStacks = simAuraStacks
+
+  -- Resolves whether interrupt `spKey` can kick right now, strictly prioritizing:
+  --   1) Enemy Healer (`CF` / `#FS EH` off-target OR `F` if targeting healer)
+  --   2) Current `target` (`F`)
+  --   3) Off-target `focus` (`CF` if `@focus` macro modifier exists)
+  local function ResolveInterruptDelivery(spKey, checkSecretMode)
+    local d = SPELL_DEFS[spKey]
+    local s = states[spKey]
+    if not d or not d.isInterrupt or not s or not intCtx then
+      return nil, nil, nil
+    end
+    local baseKB = s.keybind or ""
+
+    -- 1. Enemy Healer FIRST ("особенно у хила")
+    local hMatch = checkSecretMode and (intCtx.healerSecretNotInt ~= nil) or intCtx.healerCastingInterruptible
+    if hMatch and intCtx.healerUnit then
+      if intCtx.healerIsTarget then
+        if not s.isOutOfRange then
+          return baseKB, "HUD_KICK_HEALER_BANNER", intCtx.healerSecretNotInt
+        end
+      else
+        local offHealerKB = d.healerKeybind or (intCtx.healerIsFocus and d.focusKeybind) or nil
+        if offHealerKB and offHealerKB ~= "" then
+          if not SpArc.IsSpellInUnitRangeSafe or SpArc:IsSpellInUnitRangeSafe(spKey, d, intCtx.healerUnit) then
+            return offHealerKB, "HUD_KICK_HEALER_BANNER", intCtx.healerSecretNotInt
+          end
+        end
+      end
+    end
+
+    -- 2. Current `target` (skip if macro is strictly hard-wired to `#FS EH` only, like `p2vp`)
+    local tMatch = checkSecretMode and (intCtx.targetSecretNotInt ~= nil) or intCtx.targetCastingInterruptible
+    if tMatch and not s.isOutOfRange and (not d.healerOnly or intCtx.healerIsTarget) then
+      local bKey = intCtx.healerIsTarget and "HUD_KICK_HEALER_BANNER" or "HUD_KICK_TARGET_BANNER"
+      return baseKB, bKey, intCtx.targetSecretNotInt
+    end
+
+    -- 3. Off-target `focus`
+    local fMatch = checkSecretMode and (intCtx.focusSecretNotInt ~= nil) or intCtx.focusCastingInterruptible
+    if fMatch and d.focusKeybind and d.focusKeybind ~= "" then
+      if not SpArc.IsSpellInUnitRangeSafe or SpArc:IsSpellInUnitRangeSafe(spKey, d, "focus") then
+        return d.focusKeybind, "HUD_KICK_FOCUS_BANNER", intCtx.focusSecretNotInt
+      end
+    end
+
+    return nil, nil, nil
+  end
 
   local isComboStrikes = (parsed and (parsed.comboStrikes == true or parsed.class == "MONK")) or false
   local prevComboKey = nil
@@ -812,11 +885,15 @@ function SpArc:BuildRotationQueue(maxSlots)
     if d.isPvPSkill and not simCtx.pvpMode then
       return false
     end
+    if d.isDispel and stepIdx and stepIdx >= 2 then
+      return false
+    end
     if d.isInterrupt then
-      if stepIdx ~= 1 or not simCtx.targetCastingInterruptible then
+      if stepIdx ~= 1 then
         return false
       end
-      if states[spKey] and states[spKey].isOutOfRange then
+      local intKB = ResolveInterruptDelivery(spKey, false)
+      if not intKB then
         return false
       end
     end
@@ -867,28 +944,37 @@ function SpArc:BuildRotationQueue(maxSlots)
     return true
   end
 
-  if isSecretCastInt and not SpArc.testMode then
+  local hasAnySecretCast = intCtx and (intCtx.healerSecretNotInt ~= nil or intCtx.targetSecretNotInt ~= nil or intCtx.focusSecretNotInt ~= nil) or false
+  if hasAnySecretCast and not SpArc.testMode then
     for spK in pairs(SPELL_DEFS) do
       simReady[spK] = simKnown[spK] and (states[spK] and states[spK].isReady == true) and (simCD[spK] <= 0.05) or false
     end
-    simCtx.targetCastingInterruptible = true
+    local prevH, prevT, prevF, prevAny = simCtx.healerCastingInterruptible, simCtx.targetCastingInterruptible, simCtx.focusCastingInterruptible, simCtx.anyCastingInterruptible
+    simCtx.healerCastingInterruptible = (intCtx.healerSecretNotInt ~= nil) or prevH
+    simCtx.targetCastingInterruptible = (intCtx.targetSecretNotInt ~= nil) or prevT
+    simCtx.focusCastingInterruptible = (intCtx.focusSecretNotInt ~= nil) or prevF
+    simCtx.anyCastingInterruptible = true
     for _, rule in ipairs(parsed.rules) do
       local sp = rule.spell
       local d = SPELL_DEFS[sp]
       local s = states[sp]
-      if d and d.isInterrupt and simReady[sp] and simUsable[sp] and not simNoResource[sp] and s and not s.isOutOfRange and not s.isUnavailable then
-        if IsSpellAllowedByToggles(sp, 1) and SpArc:EvalSingleCondition(rule.cond, simHasDoTs, simReady, simUsable, simProcs, simStacks, simCharges, simBurst, simActive, simCtx) then
-          st.secretInterruptOverlay = {
-            key = sp,
-            icon = s.icon,
-            keybind = s.keybind or "",
-            rawNotInterruptible = rawNotInt,
-          }
-          break
+      if d and d.isInterrupt and simReady[sp] and simUsable[sp] and not simNoResource[sp] and s and not s.isUnavailable then
+        if (not d.isPvPSkill or simCtx.pvpMode) then
+          local secKB, secBanner, secRawNotInt = ResolveInterruptDelivery(sp, true)
+          if secKB and secRawNotInt ~= nil and SpArc:EvalSingleCondition(rule.cond, simHasDoTs, simReady, simUsable, simProcs, simStacks, simCharges, simBurst, simActive, simCtx) then
+            st.secretInterruptOverlay = {
+              key = sp,
+              icon = s.icon,
+              keybind = secKB,
+              bannerKey = secBanner,
+              rawNotInterruptible = secRawNotInt,
+            }
+            break
+          end
         end
       end
     end
-    simCtx.targetCastingInterruptible = false
+    simCtx.healerCastingInterruptible, simCtx.targetCastingInterruptible, simCtx.focusCastingInterruptible, simCtx.anyCastingInterruptible = prevH, prevT, prevF, prevAny
   end
 
   local anySpellBound = false
@@ -1023,8 +1109,8 @@ function SpArc:BuildRotationQueue(maxSlots)
     local handledDynamicSlot1 = false
 
     if step == 1 then
-      -- Priority 0: Interrupts from .MD if target is actively casting an interruptible spell
-      if simCtx.targetCastingInterruptible then
+      -- Priority 0: Interrupts from .MD (Enemy Healer > Target > Focus)
+      if simCtx.anyCastingInterruptible then
         pickedKey, pickedRule = PickMatchingRule(1, true, nil, "exclude")
       end
 
@@ -1114,6 +1200,7 @@ function SpArc:BuildRotationQueue(maxSlots)
           qItem.key = dynKey
           qItem.icon = dynIcon or 134400
           qItem.keybind = dynKB or ""
+          qItem.tacticalBannerKey = nil
           qItem.isProc = false
           qItem.isReady = true
           qItem.isUsable = true
@@ -1211,6 +1298,7 @@ function SpArc:BuildRotationQueue(maxSlots)
         qItem.key = pickedKey
         qItem.icon = s.icon
         qItem.keybind = s.keybind
+        qItem.tacticalBannerKey = nil
         qItem.isProc = (step == 1 and s.isProc) or false
         qItem.isReady = (step == 1) and (isAssistedSlot1 or s.isReady) or true
         qItem.isUsable = (step == 1) and ((isAssistedSlot1 or s.isUsable) and not s.isNoResource) or true
@@ -1218,6 +1306,24 @@ function SpArc:BuildRotationQueue(maxSlots)
         qItem.resWaitSec = (qItem.isNoResource and s.resWaitSec and s.resWaitSec > 0) and s.resWaitSec or 2.8
         qItem.isOutOfRange = s.isOutOfRange or false
         qItem.isUnavailable = s.isUnavailable or false
+        if step == 1 and def then
+          if def.isInterrupt then
+            local intKB, intBanner = ResolveInterruptDelivery(pickedKey, false)
+            if intKB then
+              qItem.keybind = intKB
+              qItem.isOutOfRange = false
+            end
+            qItem.tacticalBannerKey = intBanner or "HUD_KICK_TARGET_BANNER"
+          elseif def.isMassDispel then
+            qItem.tacticalBannerKey = "HUD_MASS_DISPEL_BANNER"
+          elseif def.isDispel then
+            if pickedKey == "PURIFY" or pickedKey == "PURIFY_DISEASE" or pickedKey == "DETOX" then
+              qItem.tacticalBannerKey = "HUD_DISPEL_ALLY_BANNER"
+            else
+              qItem.tacticalBannerKey = "HUD_PURGE_BANNER"
+            end
+          end
+        end
         usedInQueue[pickedKey] = true
         if def and def.overrideOf then
           usedInQueue[def.overrideOf] = true
@@ -1229,8 +1335,16 @@ function SpArc:BuildRotationQueue(maxSlots)
         local pickedWasProc = simProcs[pickedKey]
         simProcs[pickedKey] = false
         if def and def.isInterrupt then
+          simCtx.healerCastingInterruptible = false
           simCtx.targetCastingInterruptible = false
+          simCtx.focusCastingInterruptible = false
+          simCtx.anyCastingInterruptible = false
           simCtx.targetIsCasting = false
+        elseif def and def.isDispel then
+          simCtx.canMassDispel = false
+          simCtx.targetHasPriorityPurge = false
+          simCtx.targetCanPurge = false
+          simCtx.allyCanDispel = false
         end
         if simCtx.stealthed then
           simCtx.stealthed = false
@@ -1415,7 +1529,13 @@ function SpArc:BuildRotationQueue(maxSlots)
     local isProtected = (parsed.protectedChannels and parsed.protectedChannels[activeChannelKey])
       or (SPELL_DEFS[activeChannelKey] and SPELL_DEFS[activeChannelKey].lockChannel)
 
-    if isProtected then
+    local topDef = queue[1] and SPELL_DEFS[queue[1].key]
+    local isUrgentTactical = topDef and (topDef.isInterrupt or topDef.isMassDispel) and queue[1].key ~= activeChannelKey
+
+    if isUrgentTactical then
+      shouldInterruptChannel = true
+      isProtectedChannel = false
+    elseif isProtected then
       isProtectedChannel = true
     elseif isInterruptibleFiller and queue[1] and queue[1].key ~= activeChannelKey then
       shouldInterruptChannel = true
@@ -1636,6 +1756,9 @@ eventFrame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
 eventFrame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 pcall(eventFrame.RegisterEvent, eventFrame, "TRAIT_CONFIG_UPDATED")
 pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_TALENT_UPDATE")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_PVP_TALENT_UPDATE")
+pcall(eventFrame.RegisterEvent, eventFrame, "ARENA_PREP_OPPONENT_SPECIALIZATIONS")
+pcall(eventFrame.RegisterEvent, eventFrame, "ARENA_OPPONENT_UPDATE")
 eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 eventFrame:RegisterUnitEvent("PLAYER_FLAGS_CHANGED", "player")
 eventFrame:RegisterEvent("UI_ERROR_MESSAGE")
@@ -1693,7 +1816,8 @@ eventFrame:SetScript("OnEvent", function(_, event, unit, arg2, arg3, arg4)
     return
   end
 
-  if event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_MACROS" or event == "UPDATE_BINDINGS" or event == "SPELLS_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_FLAGS_CHANGED" then
+  if event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_MACROS" or event == "UPDATE_BINDINGS" or event == "SPELLS_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_PVP_TALENT_UPDATE" or event == "ARENA_PREP_OPPONENT_SPECIALIZATIONS" or event == "ARENA_OPPONENT_UPDATE" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_FLAGS_CHANGED" then
+    st.lastHealerScanAt = nil
     if event == "UPDATE_BINDINGS" and SpArc.ApplySmartBossTabBinding then
       SpArc:ApplySmartBossTabBinding()
     end
@@ -1857,8 +1981,11 @@ pcall(unitCastFrame.RegisterEvent, unitCastFrame, "UNIT_SPELLCAST_NOT_INTERRUPTI
 
 unitCastFrame:SetScript("OnEvent", function(_, event, unit, _, spellID)
   if not unit or IsSecret(unit) or type(unit) ~= "string" or unit == "player" then return end
-  if unit ~= "target" and unit ~= "focus" and not unit:find("^nameplate") and not unit:find("^boss") then
+  if unit ~= "target" and unit ~= "focus" and not unit:find("^arena") and not unit:find("^nameplate") and not unit:find("^boss") then
     return
+  end
+  if spellID and SpArc.RecordObservedArenaCast then
+    SpArc:RecordObservedArenaCast(unit, spellID)
   end
   st.unitCastState = st.unitCastState or {}
   local uEv = st.unitCastState[unit]

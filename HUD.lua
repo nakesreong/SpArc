@@ -139,6 +139,12 @@ local function CreateStyledIconBox(parent, size, isPrimary)
     ovKb:SetShadowColor(0, 0, 0, 1)
     ovKb:SetShadowOffset(1, -1)
     intOv.keybind = ovKb
+    local ovBanner = intOv:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ApplyCyrFont(ovBanner, 11)
+    ovBanner:SetPoint("BOTTOM", intOv, "TOP", 0, 4)
+    ovBanner:SetTextColor(1.0, 0.28, 0.56, 1)
+    ovBanner:SetText("")
+    intOv.banner = ovBanner
     intOv:Hide()
     f.intOverlay = intOv
   end
@@ -196,7 +202,7 @@ for i = 1, 4 do
 end
 
 local cdsBoxes = {}
-for i = 1, 4 do
+for i = 1, 6 do
   local wLevel = 45 - (i * 3)
   local box = CreateStyledIconBox(rootFrame, 40, false)
   box:SetFrameLevel(wLevel)
@@ -334,10 +340,12 @@ function SpArc:ApplyVisualLayout()
   local savesCenterY = tonumber(v.savesOffsetY) or wingsY
   local cdsCenterX = tonumber(v.cdsOffsetX) or 246
   local cdsCenterY = tonumber(v.cdsOffsetY) or wingsY
-  for i = 1, 4 do
+  for i = 1, #savesBoxes do
     local sx = (savesCenterX - 69) + (i - 1) * 46
     savesBoxes[i]:ClearAllPoints()
     savesBoxes[i]:SetPoint("CENTER", UIParent, "CENTER", sx, savesCenterY)
+  end
+  for i = 1, #cdsBoxes do
     local cx = (cdsCenterX - 69) + (i - 1) * 46
     cdsBoxes[i]:ClearAllPoints()
     cdsBoxes[i]:SetPoint("CENTER", UIParent, "CENTER", cx, cdsCenterY)
@@ -808,8 +816,9 @@ rootFrame:SetScript("OnUpdate", function()
     SpArc:UpdateResourceBar(now)
   end
   if arcSlots[1]:IsShown() then
-    local speed = st.lastShouldInterrupt and 12.0 or 6.0
-    local amp = st.lastShouldInterrupt and 0.08 or 0.04
+    local urgentPulse = st.lastShouldInterrupt or arcSlots[1].hasUrgentTactical
+    local speed = urgentPulse and 12.0 or 6.0
+    local amp = urgentPulse and 0.08 or 0.04
     local mult = GetPressScaleMult(arcSlots[1], now)
     arcSlots[1]:SetScale((pScale + amp * math.sin(now * speed)) * mult)
   end
@@ -894,14 +903,67 @@ rootFrame:SetScript("OnUpdate", function()
     gcdStart, gcdDur = SpArc:GetActiveGCD(now)
   end
 
-  if hasHostileTarget and (v.enableArcHUD ~= false) then
+  local urgentOffTargetSlot1 = false
+  local urgentOffTargetHasDirectRule = false
+  if not hasHostileTarget and inCombat and SpArc.IsInArenaNow and SpArc:IsInArenaNow() then
+    local q1Banner = queue[1] and queue[1].tacticalBannerKey
+    if q1Banner == "HUD_KICK_HEALER_BANNER"
+      or q1Banner == "HUD_KICK_FOCUS_BANNER"
+      or q1Banner == "HUD_MASS_DISPEL_BANNER"
+      or q1Banner == "HUD_DISPEL_ALLY_BANNER" then
+      urgentOffTargetSlot1 = true
+      urgentOffTargetHasDirectRule = true
+    elseif st.secretInterruptOverlay ~= nil then
+      urgentOffTargetSlot1 = true
+    end
+  end
+
+  if (hasHostileTarget or urgentOffTargetSlot1) and (v.enableArcHUD ~= false) then
     for i = 1, MAX_ARC_SLOTS do
       local box = arcSlots[i]
-      local item = (i <= maxQueue) and queue[i] or nil
-      if item then
+      local onlySecretOverlay = (urgentOffTargetSlot1 and not urgentOffTargetHasDirectRule and i == 1)
+      local item = ((hasHostileTarget and i <= maxQueue) or (urgentOffTargetHasDirectRule and i == 1)) and queue[i] or nil
+      if onlySecretOverlay then
+        box.currentDefKey = st.secretInterruptOverlay and st.secretInterruptOverlay.key or nil
+        box.currentSlot = nil
+        box.currentKeybind = st.secretInterruptOverlay and st.secretInterruptOverlay.keybind or ""
+        box.hasUrgentTactical = true
+        box.icon:SetAlpha(0)
+        box.border:SetColorTexture(0, 0, 0, 0)
+        box.glow:SetColorTexture(0, 0, 0, 0)
+        box.keybind:SetText("")
+        box.timer:SetText("")
+        if box.banner then box.banner:SetText("") end
+        SetBoxCooldownSafe(box, 0, 0, now)
+        if box.intOverlay and st.secretInterruptOverlay and st.secretInterruptOverlay.rawNotInterruptible ~= nil and box.intOverlay.SetAlphaFromBoolean then
+          local ov = st.secretInterruptOverlay
+          box.intOverlay.icon:SetTexture(ov.icon)
+          box.intOverlay.keybind:SetText(ov.keybind or "")
+          local isHealerOv = (ov.bannerKey == "HUD_KICK_HEALER_BANNER")
+          if isHealerOv then
+            box.intOverlay.border:SetColorTexture(1.0, 0.14, 0.42, 1.0)
+            box.intOverlay.glow:SetColorTexture(1.0, 0.14, 0.42, 0.38)
+          else
+            box.intOverlay.border:SetColorTexture(1.0, 0.52, 0.10, 1.0)
+            box.intOverlay.glow:SetColorTexture(1.0, 0.50, 0.08, 0.34)
+          end
+          if box.intOverlay.banner then
+            box.intOverlay.banner:ClearAllPoints()
+            box.intOverlay.banner:SetPoint("BOTTOM", box.intOverlay, "TOP", 0, 4)
+            box.intOverlay.banner:SetTextColor(isHealerOv and 1.0 or 1.0, isHealerOv and 0.28 or 0.68, isHealerOv and 0.56 or 0.18, 1)
+            box.intOverlay.banner:SetText(SpArc:L(ov.bannerKey or "HUD_KICK_TARGET_BANNER"))
+          end
+          box.intOverlay:Show()
+          pcall(box.intOverlay.SetAlphaFromBoolean, box.intOverlay, ov.rawNotInterruptible, 0, 1)
+        elseif box.intOverlay then
+          box.intOverlay:Hide()
+        end
+        box:Show()
+      elseif item then
         box.currentDefKey = item.key
         box.currentSlot = (defs and item.key and defs[item.key] and defs[item.key].slot) or nil
         box.currentKeybind = item.keybind or ""
+        box.hasUrgentTactical = (i == 1) and ((item.tacticalBannerKey ~= nil) or (st.secretInterruptOverlay ~= nil))
         box.icon:SetTexture(item.icon)
         box.keybind:SetText(item.keybind or "")
         box.timer:SetText("")
@@ -983,7 +1045,32 @@ rootFrame:SetScript("OnUpdate", function()
           box.keybind:SetTextColor(1, 0.96, 0.80, 1)
           if i == 1 then
             local hasGlow = ((tonumber(v.primaryBorderSize) or 1) > 0)
-            if st.lastShouldInterrupt then
+            local tacKey = item.tacticalBannerKey
+            if tacKey == "HUD_KICK_HEALER_BANNER" then
+              box.border:SetColorTexture(1.0, 0.14, 0.42, 1.0)
+              box.glow:SetColorTexture(1.0, 0.14, 0.42, hasGlow and 0.40 or 0)
+              box.keybind:SetTextColor(1.0, 0.94, 0.35, 1)
+              if box.banner then
+                box.banner:SetTextColor(1.0, 0.28, 0.56, 1)
+                box.banner:SetText(SpArc:L(tacKey))
+              end
+            elseif tacKey == "HUD_KICK_TARGET_BANNER" or tacKey == "HUD_KICK_FOCUS_BANNER" then
+              box.border:SetColorTexture(1.0, 0.52, 0.10, 1.0)
+              box.glow:SetColorTexture(1.0, 0.50, 0.08, hasGlow and 0.36 or 0)
+              box.keybind:SetTextColor(1.0, 0.94, 0.35, 1)
+              if box.banner then
+                box.banner:SetTextColor(1.0, 0.68, 0.18, 1)
+                box.banner:SetText(SpArc:L(tacKey))
+              end
+            elseif tacKey == "HUD_MASS_DISPEL_BANNER" or tacKey == "HUD_PURGE_BANNER" or tacKey == "HUD_DISPEL_ALLY_BANNER" then
+              box.border:SetColorTexture(0.18, 0.92, 1.0, 1.0)
+              box.glow:SetColorTexture(0.18, 0.92, 1.0, hasGlow and 0.34 or 0)
+              box.keybind:SetTextColor(0.65, 0.98, 1.0, 1)
+              if box.banner then
+                box.banner:SetTextColor(0.35, 0.95, 1.0, 1)
+                box.banner:SetText(SpArc:L(tacKey))
+              end
+            elseif st.lastShouldInterrupt then
               box.border:SetColorTexture(1.0, 0.18, 0.56, 1.0)
               box.glow:SetColorTexture(1.0, 0.18, 0.56, hasGlow and 0.28 or 0)
               if box.banner then
@@ -1016,6 +1103,25 @@ rootFrame:SetScript("OnUpdate", function()
           if ov and ov.rawNotInterruptible ~= nil and box.intOverlay.SetAlphaFromBoolean then
             box.intOverlay.icon:SetTexture(ov.icon)
             box.intOverlay.keybind:SetText(ov.keybind or "")
+            local isHealerOv = (ov.bannerKey == "HUD_KICK_HEALER_BANNER")
+            if isHealerOv then
+              box.intOverlay.border:SetColorTexture(1.0, 0.14, 0.42, 1.0)
+              box.intOverlay.glow:SetColorTexture(1.0, 0.14, 0.42, 0.38)
+            else
+              box.intOverlay.border:SetColorTexture(1.0, 0.52, 0.10, 1.0)
+              box.intOverlay.glow:SetColorTexture(1.0, 0.50, 0.08, 0.34)
+            end
+            if box.intOverlay.banner then
+              local baseBannerTxt = (box.banner and box.banner:GetText()) or ""
+              box.intOverlay.banner:ClearAllPoints()
+              box.intOverlay.banner:SetPoint("BOTTOM", box.intOverlay, "TOP", 0, (baseBannerTxt ~= "") and 17 or 4)
+              if isHealerOv then
+                box.intOverlay.banner:SetTextColor(1.0, 0.28, 0.56, 1)
+              else
+                box.intOverlay.banner:SetTextColor(1.0, 0.68, 0.18, 1)
+              end
+              box.intOverlay.banner:SetText(SpArc:L(ov.bannerKey or "HUD_KICK_TARGET_BANNER"))
+            end
             box.intOverlay:Show()
             pcall(box.intOverlay.SetAlphaFromBoolean, box.intOverlay, ov.rawNotInterruptible, 0, 1)
           else

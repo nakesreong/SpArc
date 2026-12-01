@@ -169,6 +169,13 @@ local function ParseSpellDefLine(line, currentSection)
         def.isBossSkill = (val:lower() == "true" or val == "1")
       elseif prop == "PVP" or prop == "PVP_SKILL" then
         def.isPvPSkill = (val:lower() == "true" or val == "1")
+      elseif prop == "PVP_TALENT" then
+        def.isPvPTalent = (val:lower() == "true" or val == "1")
+      elseif prop == "DISPEL" or prop == "PURGE" then
+        def.isDispel = (val:lower() == "true" or val == "1")
+      elseif prop == "MASS_DISPEL" then
+        def.isMassDispel = (val:lower() == "true" or val == "1")
+        if def.isMassDispel then def.isDispel = true end
       elseif prop == "INTERRUPT" or prop == "KICK" then
         def.isInterrupt = (val:lower() == "true" or val == "1")
       elseif prop == "HASTED_CD" or prop == "HASTE_CD" then

@@ -211,6 +211,529 @@ function SpArc:GetUnitCastInterruptState(unit, now)
   return false, false, false, nil, nil, 0, 0, nil, nil
 end
 
+---------------------------------------------------------------------------------------
+--  ARENA TACTICAL ENGINE: ENEMY HEALER FINDER, MULTI-UNIT KICK & 12.1.7 DISPEL RADAR
+---------------------------------------------------------------------------------------
+local KNOWN_HEALER_CAST_SPELLS = {
+  -- Priest (Disc / Holy)
+  [47540]  = true, [2061]   = true, [2060]   = true, [596]    = true, [64843]  = true, [194509] = true, [120517] = true,
+  -- Druid (Resto)
+  [48438]  = true, [33763]  = true, [740]    = true, [18562]  = true, [391888] = true,
+  -- Shaman (Resto)
+  [77472]  = true, [1064]   = true, [73920]  = true, [98008]  = true, [108280] = true,
+  -- Paladin (Holy)
+  [82326]  = true, [20473]  = true, [85222]  = true, [223306] = true,
+  -- Monk (Mistweaver)
+  [115175] = true, [124682] = true, [191837] = true, [322118] = true, [388615] = true,
+  -- Evoker (Preservation)
+  [355913] = true, [367226] = true, [355936] = true, [366155] = true, [363534] = true, [373861] = true,
+}
+
+local PURE_MANA_HEALER_CLASSES = {
+  PRIEST = true, -- Shadow is Insanity (13); Disc/Holy are Mana (0)
+  DRUID  = true, -- Balance (8), Feral (3), Guardian (1); Resto is Mana (0)
+  SHAMAN = true, -- Ele/Enh are Maelstrom (11); Resto is Mana (0)
+  MONK   = true, -- WW/BrM are Energy (3); Mistweaver is Mana (0)
+}
+
+local HYBRID_MANA_HEALER_CLASSES = {
+  PALADIN = true,
+  EVOKER  = true,
+}
+
+local MASS_DISPEL_IMMUNITY_SPELLS = {
+  [642]    = true, -- Divine Shield (Бабл)
+  [45438]  = true, -- Ice Block (Ледяная глыба)
+  [204018] = true, -- Blessing of Spellwarding
+}
+
+local MASS_DISPEL_IMMUNITY_ICONS = {
+  [524354] = true, -- Divine Shield icon
+  [135841] = true, -- Ice Block icon
+  [135880] = true, -- Blessing of Spellwarding icon
+}
+
+local PRIORITY_PURGE_SPELLS = {
+  [1022]   = true, -- Blessing of Protection (БоП)
+  [1044]   = true, -- Blessing of Freedom (Фридом)
+  [6940]   = true, -- Blessing of Sacrifice
+  [199448] = true, -- Ultimate Sacrifice
+  [210294] = true, -- Divine Favor
+  [342245] = true, -- Alter Time (Манипуляции со временем)
+  [110909] = true, -- Alter Time
+  [10060]  = true, -- Power Infusion (Придание сил)
+  [213610] = true, -- Holy Ward (Священный оберег)
+  [378464] = true, -- Nullifying Shroud (Саван обнуления — 3 стака анти-СС дракона)
+  [212295] = true, -- Nether Ward (Отражение заклинаний лока)
+  [132158] = true, -- Nature's Swiftness (Druid)
+  [378081] = true, -- Nature's Swiftness (Shaman)
+  [29166]  = true, -- Innervate
+  [305497] = true, -- Thorns (Шипы)
+  [2825]   = true, -- Bloodlust
+  [32182]  = true, -- Heroism
+  [80353]  = true, -- Time Warp
+  [390386] = true, -- Fury of the Aspects
+}
+
+local RAID_TRASH_PURGE_SPELLS = {
+  [21562]  = true, -- Power Word: Fortitude
+  [1459]   = true, -- Arcane Intellect
+  [1126]   = true, -- Mark of the Wild
+  [462854] = true, -- Skyfury
+  [381748] = true, -- Blessing of the Bronze
+  [432778] = true, -- Symbiotic Relationship
+}
+
+local MAGIC_CC_DEBUFF_SPELLS = {
+  [118]    = true, [28271]  = true, [28272]  = true, [61305]  = true, [61721]  = true, [61780]  = true,
+  [126819] = true, [161353] = true, [161354] = true, [161355] = true, [161372] = true, [277787] = true, [277792] = true, [391622] = true, [460392] = true, -- Polymorphs
+  [3355]   = true, [203337] = true, -- Freezing Trap
+  [8122]   = true, -- Psychic Scream
+  [64044]  = true, -- Psychic Horror
+  [605]    = true, -- Mind Control
+  [5782]   = true, [118699] = true, -- Fear
+  [5484]   = true, -- Howl of Terror
+  [6789]   = true, -- Mortal Coil
+  [30283]  = true, -- Shadowfury
+  [853]    = true, -- Hammer of Justice
+  [20066]  = true, -- Repentance
+  [105421] = true, -- Blinding Light
+  [113724] = true, -- Ring of Frost
+  [360806] = true, -- Sleep Walk
+  [179057] = true, -- Chaos Nova
+  [217832] = true, -- Imprison (detainment)
+}
+
+function SpArc:RecordObservedArenaCast(unit, spellID)
+  if not unit or not spellID or IsSecret(spellID) or type(spellID) ~= "number" then return end
+  if KNOWN_HEALER_CAST_SPELLS[spellID] and type(unit) == "string" and unit:match("^arena%d$") then
+    st.confirmedHealerArenaUnit = unit
+  end
+end
+
+local function IsValidLiveHostileUnit(u)
+  if not u or IsSecret(u) or type(u) ~= "string" then return false end
+  if not (_G.UnitExists and SafeBool(_G.UnitExists, u)) then return false end
+  if _G.UnitIsDeadOrGhost and SafeBool(_G.UnitIsDeadOrGhost, u) then return false end
+  if _G.UnitCanAttack and not SafeBool(_G.UnitCanAttack, "player", u) then return false end
+  return true
+end
+
+function SpArc:GetEnemyHealerUnit(now)
+  now = now or GetTime()
+  if st.lastHealerScanAt and (now - st.lastHealerScanAt) < 0.35 then
+    local cached = st.cachedEnemyHealerUnit
+    if cached and IsValidLiveHostileUnit(cached) then
+      return cached
+    end
+  end
+  st.lastHealerScanAt = now
+
+  local inArena = SpArc.IsInArenaNow and SpArc:IsInArenaNow() or false
+  if not inArena then
+    st.confirmedHealerArenaUnit = nil
+  end
+
+  -- 1. FrameSort API v3 integration (`#FS EH` authoritative source!)
+  local fsApi = _G.FrameSortApi and _G.FrameSortApi.v3
+  if fsApi then
+    if fsApi.Unit and fsApi.Unit.ResolveVariable then
+      local okU, ehUnit = pcall(fsApi.Unit.ResolveVariable, fsApi.Unit, "EnemyHealer")
+      if okU and not IsSecret(ehUnit) and IsValidLiveHostileUnit(ehUnit) then
+        st.cachedEnemyHealerUnit = ehUnit
+        return ehUnit
+      end
+    end
+    if fsApi.Enemy and fsApi.Enemy.GetAssignments then
+      local okA, list = pcall(fsApi.Enemy.GetAssignments, fsApi.Enemy)
+      if okA and type(list) == "table" and not IsSecret(list) then
+        for _, item in ipairs(list) do
+          if type(item) == "table" and not IsSecret(item.Role) and item.Role == "HEALER" and IsValidLiveHostileUnit(item.Unit) then
+            st.cachedEnemyHealerUnit = item.Unit
+            return item.Unit
+          end
+        end
+      end
+    end
+  end
+
+  -- 2. Confirmed healer cast observed earlier in this Arena round
+  if st.confirmedHealerArenaUnit and IsValidLiveHostileUnit(st.confirmedHealerArenaUnit) then
+    st.cachedEnemyHealerUnit = st.confirmedHealerArenaUnit
+    return st.confirmedHealerArenaUnit
+  end
+
+  -- 3. Native Arena Opponent Spec / Role + 12.1.7 Secret-Safe Class & Mana Elimination
+  if inArena then
+    local hybridCandidate = nil
+    local hybridCount = 0
+    for i = 1, 5 do
+      local u = "arena" .. i
+      if IsValidLiveHostileUnit(u) then
+        if _G.GetArenaOpponentSpec and _G.GetSpecializationInfoByID then
+          local okS, specID = pcall(_G.GetArenaOpponentSpec, i)
+          if okS and not IsSecret(specID) and type(specID) == "number" and specID > 0 then
+            local okR, _, _, _, _, role = pcall(_G.GetSpecializationInfoByID, specID)
+            if okR and not IsSecret(role) and role == "HEALER" then
+              st.cachedEnemyHealerUnit = u
+              return u
+            end
+          end
+        end
+        if _G.UnitGroupRolesAssigned then
+          local okGR, uRole = pcall(_G.UnitGroupRolesAssigned, u)
+          if okGR and not IsSecret(uRole) and uRole == "HEALER" then
+            st.cachedEnemyHealerUnit = u
+            return u
+          end
+        end
+        if _G.UnitClass and _G.UnitPowerType then
+          local okC, _, cls = pcall(_G.UnitClass, u)
+          local okP, pType = pcall(_G.UnitPowerType, u)
+          if okC and okP and not IsSecret(cls) and not IsSecret(pType) and pType == 0 then
+            if PURE_MANA_HEALER_CLASSES[cls] then
+              st.cachedEnemyHealerUnit = u
+              return u
+            elseif HYBRID_MANA_HEALER_CLASSES[cls] then
+              hybridCandidate = u
+              hybridCount = hybridCount + 1
+            end
+          end
+        end
+      end
+    end
+    if hybridCount == 1 and hybridCandidate then
+      st.cachedEnemyHealerUnit = hybridCandidate
+      return hybridCandidate
+    end
+  end
+
+  -- 4. Battleground / World PvP fallback: check if `focus` or `target` is a confirmed Mana healer class
+  for _, u in ipairs({ "focus", "target" }) do
+    if IsValidLiveHostileUnit(u) and SafeBool(_G.UnitIsPlayer, u) and _G.UnitClass and _G.UnitPowerType then
+      local okC, _, cls = pcall(_G.UnitClass, u)
+      local okP, pType = pcall(_G.UnitPowerType, u)
+      if okC and okP and not IsSecret(cls) and not IsSecret(pType) and pType == 0 and PURE_MANA_HEALER_CLASSES[cls] then
+        st.cachedEnemyHealerUnit = u
+        return u
+      end
+    end
+  end
+
+  st.cachedEnemyHealerUnit = nil
+  return nil
+end
+
+function SpArc:IsSpellInUnitRangeSafe(defKey, def, unit)
+  if not unit or unit == "target" then
+    local sid = def and def.liveSpellID or nil
+    local slot = def and def.slot or nil
+    return not (SpArc.IsSpellOutOfRange and SpArc:IsSpellOutOfRange(defKey, def, sid, slot, true))
+  end
+  if not IsValidLiveHostileUnit(unit) then
+    return false
+  end
+  if C_Spell and C_Spell.IsSpellInRange and def then
+    local checkID = def.liveSpellID or (def.ids and def.ids[1])
+    if checkID then
+      local okR, inR = pcall(C_Spell.IsSpellInRange, checkID, unit)
+      if okR and not IsSecret(inR) and inR ~= nil then
+        return (inR == true or inR == 1)
+      end
+    end
+  end
+  return true
+end
+
+local reusableIntCtx = {}
+
+function SpArc:GetArenaInterruptContext(now)
+  now = now or GetTime()
+  local ctx = reusableIntCtx
+  local healerUnit = SpArc:GetEnemyHealerUnit(now)
+  local targetExists = IsValidLiveHostileUnit("target")
+  local focusExists = IsValidLiveHostileUnit("focus")
+
+  local healerIsTarget = (healerUnit and targetExists and _G.UnitIsUnit and SafeBool(_G.UnitIsUnit, healerUnit, "target")) or false
+  local healerIsFocus = (healerUnit and focusExists and _G.UnitIsUnit and SafeBool(_G.UnitIsUnit, healerUnit, "focus")) or false
+  local focusSameAsTarget = (focusExists and targetExists and _G.UnitIsUnit and SafeBool(_G.UnitIsUnit, "focus", "target")) or false
+
+  local tCast, tInt, _, _, _, _, _, tSID, tRawNotInt = false, false, nil, nil, nil, 0, 0, nil, nil
+  if targetExists then
+    tCast, tInt, _, _, _, _, _, tSID, tRawNotInt = SpArc:GetUnitCastInterruptState("target", now)
+  end
+  local tSecret = (tCast and tRawNotInt ~= nil and IsSecret(tRawNotInt)) or false
+
+  local hCast, hInt, hSecret, hRawNotInt = false, false, false, nil
+  if healerUnit then
+    if healerIsTarget then
+      hCast, hInt, hSecret, hRawNotInt = tCast, tInt, tSecret, tRawNotInt
+    else
+      local hc, hi, _, _, _, _, _, hSID, hr = SpArc:GetUnitCastInterruptState(healerUnit, now)
+      if hSID then SpArc:RecordObservedArenaCast(healerUnit, hSID) end
+      hCast = hc
+      hInt = hi
+      hRawNotInt = hr
+      hSecret = (hc and hr ~= nil and IsSecret(hr)) or false
+    end
+  end
+
+  local fCast, fInt, fSecret, fRawNotInt = false, false, false, nil
+  if focusExists and not focusSameAsTarget then
+    local fc, fi, _, _, _, _, _, fSID, fr = SpArc:GetUnitCastInterruptState("focus", now)
+    if fSID then SpArc:RecordObservedArenaCast("focus", fSID) end
+    fCast = fc
+    fInt = fi
+    fRawNotInt = fr
+    fSecret = (fc and fr ~= nil and IsSecret(fr)) or false
+  end
+
+  ctx.healerUnit = healerUnit
+  ctx.healerIsTarget = healerIsTarget
+  ctx.healerIsFocus = healerIsFocus
+  ctx.healerIsCasting = hCast or false
+  ctx.healerCastingInterruptible = (hCast and not hSecret and hInt) or false
+  ctx.healerSecretNotInt = hSecret and hRawNotInt or nil
+
+  ctx.targetIsCasting = tCast or false
+  ctx.targetCastingInterruptible = (tCast and not tSecret and tInt) or false
+  ctx.targetSecretNotInt = tSecret and tRawNotInt or nil
+
+  ctx.focusIsCasting = fCast or false
+  ctx.focusCastingInterruptible = (fCast and not fSecret and fInt) or false
+  ctx.focusSecretNotInt = fSecret and fRawNotInt or nil
+
+  ctx.anyCastingInterruptible = ctx.healerCastingInterruptible or ctx.targetCastingInterruptible or ctx.focusCastingInterruptible
+  return ctx
+end
+
+local reusableDispelCtx = {
+  canMassDispel = false,
+  massDispelBannerKey = nil,
+  targetHasPriorityPurge = false,
+  targetCanPurge = false,
+  allyCanDispel = false,
+}
+
+local function SafeGetBuffByIndex(unit, idx, filter)
+  if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then return nil end
+  local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, unit, idx, filter)
+  if ok and type(aura) == "table" then
+    return aura
+  end
+  return nil
+end
+
+local function SafeGetDebuffByIndex(unit, idx, filter)
+  if not (C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex) then return nil end
+  local ok, aura = pcall(C_UnitAuras.GetDebuffDataByIndex, unit, idx, filter)
+  if ok and type(aura) == "table" then
+    return aura
+  end
+  return nil
+end
+
+local function UnitHasMassDispellableImmunity(unit)
+  if not IsValidLiveHostileUnit(unit) or not C_UnitAuras then
+    return false
+  end
+  -- 1. Direct spellID check when un-secreted
+  if C_UnitAuras.GetUnitAuraBySpellID then
+    for sid in pairs(MASS_DISPEL_IMMUNITY_SPELLS) do
+      local ok, a = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, sid)
+      if ok and type(a) == "table" then
+        return true
+      end
+    end
+  end
+  local cls = nil
+  if _G.UnitClass then
+    local okC, _, c = pcall(_G.UnitClass, unit)
+    if okC and not IsSecret(c) then cls = c end
+  end
+  -- Only Paladins (Divine Shield / Spellwarding) and Mages (Ice Block) have Mass-Dispellable Magic immunities
+  if cls and cls ~= "PALADIN" and cls ~= "MAGE" then
+    return false
+  end
+  -- 2. WoW 12.x C++ Big Defensive filter excluding single-target purgeables & external defensives
+  for idx = 1, 6 do
+    local a = SafeGetBuffByIndex(unit, idx, "HELPFUL|BIG_DEFENSIVE|!EXTERNAL_DEFENSIVE|!RAID_PLAYER_DISPELLABLE")
+      or SafeGetBuffByIndex(unit, idx, "HELPFUL")
+    if not a then break end
+    local sid = (not IsSecret(a.spellId) and type(a.spellId) == "number") and a.spellId or nil
+    if sid then
+      if MASS_DISPEL_IMMUNITY_SPELLS[sid] then
+        return true
+      end
+    else
+      local ico = (not IsSecret(a.icon) and type(a.icon) == "number") and a.icon or nil
+      if ico and MASS_DISPEL_IMMUNITY_ICONS[ico] then
+        return true
+      end
+      local dName = (not IsSecret(a.dispelName) and type(a.dispelName) == "string") and a.dispelName or nil
+      if (cls == "PALADIN" or cls == "MAGE") and dName == "Magic" then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function IsFriendlyUnitInDispelRange(unit)
+  if unit == "player" then return true end
+  if not (_G.UnitExists and SafeBool(_G.UnitExists, unit)) then return false end
+  if _G.UnitIsDeadOrGhost and SafeBool(_G.UnitIsDeadOrGhost, unit) then return false end
+  if _G.UnitInRange then
+    local okR, inR = pcall(_G.UnitInRange, unit)
+    if okR and not IsSecret(inR) and type(inR) == "boolean" then
+      return inR
+    end
+  end
+  return true
+end
+
+function SpArc:GetArenaDispelContext(now)
+  now = now or GetTime()
+  local dCtx = reusableDispelCtx
+  if st.lastDispelScanAt and (now - st.lastDispelScanAt) < 0.10 then
+    return dCtx
+  end
+  st.lastDispelScanAt = now
+
+  dCtx.canMassDispel = false
+  dCtx.massDispelBannerKey = nil
+  dCtx.targetHasPriorityPurge = false
+  dCtx.targetCanPurge = false
+  dCtx.allyCanDispel = false
+
+  if not C_UnitAuras then
+    return dCtx
+  end
+
+  -- 1. Mass Dispel Check: (A) Enemy Bubble / Ice Block / Spellwarding on target, focus, or arena1..3
+  local checkMassDispel = (SPELL_DEFS["MASS_DISPEL"] and not (SPELL_DEFS["MASS_DISPEL"].isKnown == false)) or false
+  if checkMassDispel then
+    if UnitHasMassDispellableImmunity("target") or UnitHasMassDispellableImmunity("focus") then
+      dCtx.canMassDispel = true
+      dCtx.massDispelBannerKey = "HUD_MASS_DISPEL_BANNER"
+    elseif SpArc.IsInArenaNow and SpArc:IsInArenaNow() then
+      for i = 1, 3 do
+        local au = "arena" .. i
+        if UnitHasMassDispellableImmunity(au) then
+          dCtx.canMassDispel = true
+          dCtx.massDispelBannerKey = "HUD_MASS_DISPEL_BANNER"
+          break
+        end
+      end
+    end
+
+    -- (B) Friendly Party Member (especially Arena Healer!) trapped in Dispellable Magic Crowd Control
+    if not dCtx.canMassDispel then
+      for i = 1, 4 do
+        local ally = "party" .. i
+        if IsFriendlyUnitInDispelRange(ally) then
+          for idx = 1, 6 do
+            local deb = SafeGetDebuffByIndex(ally, idx, "HARMFUL|CROWD_CONTROL")
+              or (idx <= 3 and SafeGetDebuffByIndex(ally, idx, "HARMFUL"))
+            if not deb then break end
+            local dName = (not IsSecret(deb.dispelName) and type(deb.dispelName) == "string") and deb.dispelName or nil
+            local sid = (not IsSecret(deb.spellId) and type(deb.spellId) == "number") and deb.spellId or nil
+            local remOk = true
+            if not IsSecret(deb.expirationTime) and type(deb.expirationTime) == "number" and deb.expirationTime > 0 then
+              remOk = (deb.expirationTime - now) >= 1.6
+            end
+            if remOk and (dName == "Magic" or (sid and MAGIC_CC_DEBUFF_SPELLS[sid])) then
+              dCtx.canMassDispel = true
+              dCtx.massDispelBannerKey = "HUD_MASS_DISPEL_BANNER"
+              break
+            end
+          end
+        end
+        if dCtx.canMassDispel then break end
+      end
+    end
+  end
+
+  -- 2. Offensive Purge (`DISPEL_MAGIC` 528 / `PURGE` 370 / `SPELLSTEAL` 30449 / `TRANQUILIZING_SHOT` 19801) on `target`
+  if IsValidLiveHostileUnit("target") then
+    -- 2A. High-Priority Purge (BoP, Alter Time, Power Infusion, Freedom, Sacrifice, Nullifying Shroud, Lust, C++ BIG/EXTERNAL/IMPORTANT)
+    if SafeGetBuffByIndex("target", 1, "HELPFUL|RAID_PLAYER_DISPELLABLE|BIG_DEFENSIVE")
+      or SafeGetBuffByIndex("target", 1, "HELPFUL|RAID_PLAYER_DISPELLABLE|EXTERNAL_DEFENSIVE")
+      or SafeGetBuffByIndex("target", 1, "HELPFUL|RAID_PLAYER_DISPELLABLE|IMPORTANT") then
+      dCtx.targetHasPriorityPurge = true
+      dCtx.targetCanPurge = true
+    end
+
+    if not dCtx.targetHasPriorityPurge then
+      local foundAnyCombatPurge = false
+      for idx = 1, 10 do
+        local a = SafeGetBuffByIndex("target", idx, "HELPFUL|RAID_PLAYER_DISPELLABLE")
+          or SafeGetBuffByIndex("target", idx, "HELPFUL")
+        if not a then break end
+        local sid = (not IsSecret(a.spellId) and type(a.spellId) == "number") and a.spellId or nil
+        local isPurgeable = false
+        if not IsSecret(a.isStealable) and a.isStealable == true then
+          isPurgeable = true
+        elseif not IsSecret(a.dispelName) and a.dispelName == "Magic" then
+          isPurgeable = true
+        elseif sid == nil then
+          -- Returned by HELPFUL|RAID_PLAYER_DISPELLABLE when fields are secret in 12.1.7
+          local fromDispellableFilter = SafeGetBuffByIndex("target", 1, "HELPFUL|RAID_PLAYER_DISPELLABLE") ~= nil
+          isPurgeable = fromDispellableFilter
+        end
+
+        if isPurgeable then
+          if sid and PRIORITY_PURGE_SPELLS[sid] then
+            dCtx.targetHasPriorityPurge = true
+            dCtx.targetCanPurge = true
+            break
+          end
+          local isTrashRaidBuff = (sid and RAID_TRASH_PURGE_SPELLS[sid])
+            or (not IsSecret(a.expirationTime) and a.expirationTime == 0)
+          if not isTrashRaidBuff then
+            foundAnyCombatPurge = true
+          end
+        end
+      end
+
+      if foundAnyCombatPurge and not dCtx.targetHasPriorityPurge then
+        local lastPurge = math.max(
+          (st.lastCastAt and st.lastCastAt["DISPEL_MAGIC"]) or 0,
+          (st.lastCastAt and st.lastCastAt["PURGE"]) or 0,
+          (st.lastCastAt and st.lastCastAt["SPELLSTEAL"]) or 0
+        )
+        local tHP = SpArc:GetTargetHPPercent() or 100
+        local purgeThrottle = (tHP <= 40) and 3.0 or 6.0
+        if (now - lastPurge) >= purgeThrottle then
+          dCtx.targetCanPurge = true
+        end
+      end
+    end
+  end
+
+  -- 3. Friendly Single-Target Dispel (`PURIFY` 527 / `PURIFY_DISEASE` 213634 / `DETOX` / `CLEANSE`)
+  local lastAllyDispel = math.max(
+    (st.lastCastAt and st.lastCastAt["PURIFY_DISEASE"]) or 0,
+    (st.lastCastAt and st.lastCastAt["PURIFY"]) or 0,
+    (st.lastCastAt and st.lastCastAt["DETOX"]) or 0
+  )
+  local checkUnits = { "player", "party1", "party2", "party3", "party4" }
+  for _, u in ipairs(checkUnits) do
+    if IsFriendlyUnitInDispelRange(u) then
+      if SafeGetDebuffByIndex(u, 1, "HARMFUL|RAID_PLAYER_DISPELLABLE|CROWD_CONTROL")
+        or SafeGetDebuffByIndex(u, 1, "HARMFUL|RAID_PLAYER_DISPELLABLE|IMPORTANT") then
+        dCtx.allyCanDispel = true
+        break
+      elseif (now - lastAllyDispel) >= 4.5 and SafeGetDebuffByIndex(u, 1, "HARMFUL|RAID_PLAYER_DISPELLABLE") then
+        dCtx.allyCanDispel = true
+        break
+      end
+    end
+  end
+
+  return dCtx
+end
+
 local function FormatSecretOrVal(v)
   if IsSecret(v) then return "SECRET" end
   return tostring(v)
@@ -1755,6 +2278,11 @@ local NO_RANGE_CHECK_SPELLS = {
   FADE                 = true,
   POWER_WORD_SHIELD    = true,
   POWER_INFUSION       = true,
+  MASS_DISPEL          = true,
+  PURIFY_DISEASE       = true,
+  PURIFY               = true,
+  DETOX                = true,
+  PSYCHIC_SCREAM       = true,
   VOIDFORM             = true,
   DARK_ASCENSION       = true,
   PROWL                = true,

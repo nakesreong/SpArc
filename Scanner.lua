@@ -48,13 +48,58 @@ local CLICKCAST_SHORT = SpArc.CLICKCAST_SHORT
 local st = SpArc.state
 
 local PVP_TALENT_SPELL_IDS = {
+  -- Priest
   [211522] = true, -- Psyfiend (Ментальный демон)
-  [236077] = true, -- Disarm (Обезоруживание)
-  [198817] = true, -- Sharpen Blade (Заточка клинка)
+  [375901] = true, -- Mindgames (Игры разума)
+  [323673] = true, -- Mindgames (Игры разума — legacy ID)
+  [197871] = true, -- Dark Archangel (Темный архангел)
   [328530] = true, -- Divine Ascension (Божественное вознесение)
   [213610] = true, -- Holy Ward (Священный оберег)
+  [208772] = true, -- Catharsis (Катарсис)
+  [289655] = true, -- Sanctified Ground (Освященная земля)
+  [197268] = true, -- Ray of Hope (Луч надежды)
+  -- Warrior / Rogue / Shaman / Hunter / Monk / Mage
+  [236077] = true, -- Disarm (Обезоруживание)
+  [198817] = true, -- Sharpen Blade (Заточка клинка)
   [236320] = true, -- War Banner (Боевое знамя)
+  [212182] = true, -- Smoke Bomb (Дымовая шашка)
+  [207777] = true, -- Dismantle (Разоружение)
+  [204336] = true, -- Grounding Totem (Тотем заземления)
+  [355580] = true, -- Static Field Totem (Тотем статического поля)
+  [356719] = true, -- Chimaeral Sting (Укус химеры)
+  [212638] = true, -- Tracker's Net (Сеть следопыта)
+  [207028] = true, -- Sticky Tar Bomb (Липкая смоляная бомба)
+  [233759] = true, -- Grapple Weapon (Выхватить оружие)
+  [353082] = true, -- Ring of Fire (Кольцо огня)
+  [198144] = true, -- Ice Form (Ледяная форма)
 }
+
+local function QuerySelectedPvPTalentSpells()
+  local selected = {}
+  local gotAny = false
+  local C_Spec = _G.C_SpecializationInfo
+  local getIDs = C_Spec and C_Spec.GetAllSelectedPvpTalentIDs
+  local getInfo = _G.GetPvpTalentInfoByID or (C_Spec and C_Spec.GetPvpTalentInfoByID)
+  if getIDs and getInfo then
+    local ok, ids = pcall(getIDs)
+    if ok and type(ids) == "table" and not IsSecret(ids) then
+      for _, talID in ipairs(ids) do
+        if not IsSecret(talID) and type(talID) == "number" and talID > 0 then
+          local okI, _, nm, icon, _, _, sid = pcall(getInfo, talID)
+          if okI and not IsSecret(sid) and type(sid) == "number" and sid > 0 then
+            PVP_TALENT_SPELL_IDS[sid] = true
+            selected[sid] = {
+              name = (not IsSecret(nm) and type(nm) == "string" and nm ~= "") and nm or nil,
+              icon = (not IsSecret(icon) and icon) or nil,
+            }
+            gotAny = true
+          end
+        end
+      end
+    end
+  end
+  return selected, gotAny
+end
 
 function SpArc:IsPvPActiveNow()
   if _G.C_PvP then
@@ -260,13 +305,20 @@ end
 local function ExtractMacroCastLines(body)
   local tooltipLines = {}
   local castLines = {}
+  local fsTokens = nil
   if type(body) ~= "string" or body == "" then
-    return tooltipLines, castLines
+    return tooltipLines, castLines, nil
   end
   for rawLine in body:gmatch("[^\r\n]+") do
     local line = Trim(rawLine)
     local lower = line:lower()
-    if lower:match("^#showtooltip") then
+    if lower:match("^#fs%s+") then
+      fsTokens = {}
+      local rest = line:sub(4)
+      for tok in rest:gmatch("([^,%s]+)") do
+        fsTokens[#fsTokens + 1] = tok:upper()
+      end
+    elseif lower:match("^#showtooltip") then
       tooltipLines[#tooltipLines + 1] = line
     elseif not lower:match("^/stopmacro") and not lower:match("^/cancelaura") and not lower:match("^/stopcasting") then
       if lower:match("^/cast") or lower:match("^/use") or lower:match("^/castrandom") or lower:match("^/castsequence") then
@@ -274,7 +326,93 @@ local function ExtractMacroCastLines(body)
       end
     end
   end
-  return tooltipLines, castLines
+  return tooltipLines, castLines, fsTokens
+end
+
+local function ClauseMatchesSpellDef(clauseSpellText, def)
+  if not clauseSpellText or clauseSpellText == "" or not def then return false end
+  local clean = Trim((clauseSpellText:gsub("^!", "")))
+  if clean == "" then return false end
+  local lowClean = SpArc.UTF8Lower(clean)
+  for _, nm in ipairs(def.names or {}) do
+    if clean == nm or lowClean == SpArc.UTF8Lower(nm) then
+      return true
+    end
+  end
+  local numID = tonumber(clean)
+  if numID and def.idSet and def.idSet[numID] then
+    return true
+  end
+  return false
+end
+
+local function AnalyzeMacroOffTargetModifiers(tooltipLines, castLines, fsTokens, baseKeybind, def)
+  if type(castLines) ~= "table" or #castLines == 0 or not baseKeybind or baseKeybind == "" then
+    return nil, nil, false
+  end
+  local healerKB, focusKB = nil, nil
+  local hasTargetClause = false
+  local atTokenIdx = 0
+
+  if type(tooltipLines) == "table" then
+    for _, tLine in ipairs(tooltipLines) do
+      for bracket in tLine:gmatch("%[(.-)%]") do
+        if bracket:lower():match("@([%w]+)") then
+          atTokenIdx = atTokenIdx + 1
+        end
+      end
+    end
+  end
+
+  for _, line in ipairs(castLines) do
+    local bodyPart = line:gsub("^/[%a]+%s*", "")
+    for clause in bodyPart:gmatch("([^;]+)") do
+      local spellPart = Trim((clause:gsub("%b[]", "")))
+      local matchesThisSpell = ClauseMatchesSpellDef(spellPart, def)
+      local sawBracketInClause = false
+      for bracket in clause:gmatch("%[(.-)%]") do
+        sawBracketInClause = true
+        local lowB = bracket:lower()
+        local atUnit = lowB:match("@([%w]+)")
+        local fsTag = nil
+        if atUnit then
+          atTokenIdx = atTokenIdx + 1
+          fsTag = fsTokens and fsTokens[atTokenIdx] or nil
+        end
+        if matchesThisSpell then
+          if not atUnit or (atUnit == "target" and fsTag ~= "EH" and fsTag ~= "ENEMYHEALER") or atUnit == "mouseover" then
+            hasTargetClause = true
+          end
+          if atUnit then
+            local modPrefix = ""
+            if lowB:find("mod:ctrl", 1, true) then
+              modPrefix = "C"
+            elseif lowB:find("mod:shift", 1, true) then
+              modPrefix = "S"
+            elseif lowB:find("mod:alt", 1, true) then
+              modPrefix = "A"
+            elseif lowB:match("%f[%a]mod%f[%A]") and not lowB:find("nomod", 1, true) then
+              modPrefix = "C"
+            end
+            local modKB = baseKeybind
+            if modPrefix ~= "" and not baseKeybind:find("^" .. modPrefix) then
+              modKB = modPrefix .. baseKeybind
+            end
+            if fsTag == "EH" or fsTag == "ENEMYHEALER" then
+              healerKB = healerKB or modKB
+            elseif atUnit == "focus" then
+              focusKB = focusKB or modKB
+            end
+          end
+        end
+      end
+      if matchesThisSpell and not sawBracketInClause then
+        hasTargetClause = true
+      end
+    end
+  end
+  local healerOnly = (healerKB ~= nil) and (not hasTargetClause) and (focusKB == nil)
+  return healerKB, focusKB, healerOnly
 end
 
 local slotScanTimerPending = false
@@ -400,10 +538,30 @@ function SpArc:ScanActionSlotsAndSpells(force)
     end
   end
 
+  local selectedPvPTalents, _ = QuerySelectedPvPTalentSpells()
+  local pvpActiveNow = SpArc:IsPvPActiveNow()
+  if pvpActiveNow then
+    for sid, meta in pairs(selectedPvPTalents) do
+      sbByID[sid] = true
+      sbCount = sbCount + 1
+      if meta and meta.name then
+        sbByName[SpArc.UTF8Lower(meta.name)] = sid
+      elseif C_Spell and C_Spell.GetSpellInfo then
+        local okI, info = pcall(C_Spell.GetSpellInfo, sid)
+        if okI and type(info) == "table" and not IsSecret(info.name) and type(info.name) == "string" and info.name ~= "" then
+          sbByName[SpArc.UTF8Lower(info.name)] = sid
+        end
+      end
+    end
+  end
+
   local function IsInLiveSpellBook(id)
     if not id or type(id) ~= "number" or id <= 0 then return false end
-    if PVP_TALENT_SPELL_IDS[id] and not SpArc:IsPvPActiveNow() then
+    if PVP_TALENT_SPELL_IDS[id] and not pvpActiveNow then
       return false
+    end
+    if pvpActiveNow and selectedPvPTalents[id] then
+      return true
     end
     if sbCount > 0 then
       return sbByID[id] == true
@@ -415,92 +573,111 @@ function SpArc:ScanActionSlotsAndSpells(force)
     local idSet = {}
     local resolvedID, resolvedIcon
     local isKnown = false
-    for _, id in ipairs(def.ids or {}) do
-      idSet[id] = true
-      local eid = id
-      if C_Spell and C_Spell.GetOverrideSpell then
-        local okO, over = pcall(C_Spell.GetOverrideSpell, id)
-        if okO and type(over) == "number" and not IsSecret(over) and over > 0 then
-          local owner = explicitOwnerBySpellID[over]
-          if not owner or owner == k then
-            idSet[over] = true
-            eid = over
-          end
-        end
-      end
-      if C_Spell and C_Spell.GetBaseSpell then
-        local okB, base = pcall(C_Spell.GetBaseSpell, id)
-        if okB and type(base) == "number" and not IsSecret(base) and base > 0 then
-          local owner = explicitOwnerBySpellID[base]
-          if not owner or owner == k then
-            idSet[base] = true
-          end
-        end
-      end
-      if not isKnown and (IsInLiveSpellBook(eid) or IsInLiveSpellBook(id)) then
-        isKnown = true
-        resolvedID = IsInLiveSpellBook(eid) and eid or id
-        resolvedIcon = GetSpellIconByID(resolvedID) or GetSpellIconByID(id)
-      end
-    end
-    for _, nm in ipairs(def.names or {}) do
-      local lowNm = SpArc.UTF8Lower(nm)
-      local sbMatch = sbByName[lowNm]
-      if sbMatch then
-        isKnown = true
-        if type(sbMatch) == "number" and sbMatch > 0 then
-          local owner = explicitOwnerBySpellID[sbMatch]
-          if not owner or owner == k then
-            idSet[sbMatch] = true
-            if not resolvedID then
-              resolvedID = sbMatch
-              resolvedIcon = GetSpellIconByID(sbMatch)
-            end
-          end
-        end
-      end
-      if C_Spell and C_Spell.GetSpellInfo then
-        local ok, info = pcall(C_Spell.GetSpellInfo, nm)
-        if ok and type(info) == "table" and not IsSecret(info.spellID) and info.spellID then
-          local owner = explicitOwnerBySpellID[info.spellID]
-          if not owner or owner == k then
-            idSet[info.spellID] = true
-            if IsInLiveSpellBook(info.spellID) then
-              isKnown = true
-              if not resolvedID then
-                resolvedID = info.spellID
-                resolvedIcon = not IsSecret(info.iconID) and info.iconID or GetSpellIconByID(info.spellID)
-              end
-            end
-          end
-        end
-      end
-    end
-    if not resolvedID or not resolvedIcon then
+    if def.isPvPTalent and not pvpActiveNow then
       for _, id in ipairs(def.ids or {}) do
+        idSet[id] = true
+        PVP_TALENT_SPELL_IDS[id] = true
+      end
+      def.idSet = idSet
+      def.isKnown = false
+      def.resolvedIcon = nil
+      def.liveSpellID = def.ids and def.ids[1]
+      def.liveIcon = GetSpellIconByID(def.liveSpellID) or def.fallbackIcon or 134400
+    else
+      if def.isPvPTalent then
+        for _, id in ipairs(def.ids or {}) do
+          PVP_TALENT_SPELL_IDS[id] = true
+        end
+      end
+      for _, id in ipairs(def.ids or {}) do
+        idSet[id] = true
         local eid = id
         if C_Spell and C_Spell.GetOverrideSpell then
           local okO, over = pcall(C_Spell.GetOverrideSpell, id)
           if okO and type(over) == "number" and not IsSecret(over) and over > 0 then
             local owner = explicitOwnerBySpellID[over]
             if not owner or owner == k then
+              idSet[over] = true
               eid = over
             end
           end
         end
-        local ico = GetSpellIconByID(eid) or GetSpellIconByID(id)
-        if ico then
-          resolvedID = resolvedID or eid
-          resolvedIcon = resolvedIcon or ico
-          break
+        if C_Spell and C_Spell.GetBaseSpell then
+          local okB, base = pcall(C_Spell.GetBaseSpell, id)
+          if okB and type(base) == "number" and not IsSecret(base) and base > 0 then
+            local owner = explicitOwnerBySpellID[base]
+            if not owner or owner == k then
+              idSet[base] = true
+            end
+          end
+        end
+        if not isKnown and (IsInLiveSpellBook(eid) or IsInLiveSpellBook(id)) then
+          isKnown = true
+          resolvedID = IsInLiveSpellBook(eid) and eid or id
+          resolvedIcon = GetSpellIconByID(resolvedID) or GetSpellIconByID(id)
         end
       end
+      for _, nm in ipairs(def.names or {}) do
+        local lowNm = SpArc.UTF8Lower(nm)
+        local sbMatch = sbByName[lowNm]
+        if sbMatch then
+          if not def.isPvPTalent or pvpActiveNow then
+            isKnown = true
+          end
+          if type(sbMatch) == "number" and sbMatch > 0 then
+            local owner = explicitOwnerBySpellID[sbMatch]
+            if not owner or owner == k then
+              idSet[sbMatch] = true
+              if not resolvedID then
+                resolvedID = sbMatch
+                resolvedIcon = GetSpellIconByID(sbMatch)
+              end
+            end
+          end
+        end
+        if C_Spell and C_Spell.GetSpellInfo then
+          local ok, info = pcall(C_Spell.GetSpellInfo, nm)
+          if ok and type(info) == "table" and not IsSecret(info.spellID) and info.spellID then
+            local owner = explicitOwnerBySpellID[info.spellID]
+            if not owner or owner == k then
+              idSet[info.spellID] = true
+              if IsInLiveSpellBook(info.spellID) then
+                isKnown = true
+                if not resolvedID then
+                  resolvedID = info.spellID
+                  resolvedIcon = not IsSecret(info.iconID) and info.iconID or GetSpellIconByID(info.spellID)
+                end
+              end
+            end
+          end
+        end
+      end
+      if not resolvedID or not resolvedIcon then
+        for _, id in ipairs(def.ids or {}) do
+          local eid = id
+          if C_Spell and C_Spell.GetOverrideSpell then
+            local okO, over = pcall(C_Spell.GetOverrideSpell, id)
+            if okO and type(over) == "number" and not IsSecret(over) and over > 0 then
+              local owner = explicitOwnerBySpellID[over]
+              if not owner or owner == k then
+                eid = over
+              end
+            end
+          end
+          local ico = GetSpellIconByID(eid) or GetSpellIconByID(id)
+          if ico then
+            resolvedID = resolvedID or eid
+            resolvedIcon = resolvedIcon or ico
+            break
+          end
+        end
+      end
+      def.idSet = idSet
+      def.isKnown = isKnown
+      def.resolvedIcon = resolvedIcon
+      def.liveSpellID = resolvedID or (def.ids and def.ids[1])
+      def.liveIcon = resolvedIcon or def.fallbackIcon or 134400
     end
-    def.idSet = idSet
-    def.isKnown = isKnown
-    def.resolvedIcon = resolvedIcon
-    def.liveSpellID = resolvedID or (def.ids and def.ids[1])
-    def.liveIcon = resolvedIcon or def.fallbackIcon or 134400
   end
 
   local assistedSlots = BuildAssistedSlotSet()
@@ -508,6 +685,7 @@ function SpArc:ScanActionSlotsAndSpells(force)
   local slotDirectSpellID = {}
   local tooltipLinesBySlot = {}
   local castLinesBySlot = {}
+  local fsTokensBySlot = {}
   local GetMacroSpell = _G.GetMacroSpell
 
   local function HasKeybind(s)
@@ -584,9 +762,10 @@ function SpArc:ScanActionSlotsAndSpells(force)
               end
             end
             if body then
-              local tLines, cLines = ExtractMacroCastLines(body)
+              local tLines, cLines, fsToks = ExtractMacroCastLines(body)
               tooltipLinesBySlot[slot] = tLines
               castLinesBySlot[slot] = cLines
+              fsTokensBySlot[slot] = fsToks
             end
           end
         end
@@ -683,27 +862,32 @@ function SpArc:ScanActionSlotsAndSpells(force)
       end
     end
 
-    -- Secondary pass for multi-spell or actionbar-conditional macros (e.g. 1_to_2 casting both Power Infusion & Void Eruption)
+    -- Secondary pass for multi-spell or actionbar-conditional macros (e.g. 1_to_2 casting both Power Infusion & Void Eruption, or pvptal casting Psyfiend / Mindgames)
     if not foundSlot and def.isKnown then
       for _, slot in ipairs(ACTIVE_SLOTS) do
-        local cLines = castLinesBySlot[slot]
-        if cLines then
-          for _, line in ipairs(cLines) do
-            for _, nm in ipairs(def.names or {}) do
-              if line:find(nm, 1, true) then
-                foundSlot = slot
-                break
-              end
-            end
-            if not foundSlot and def.idSet then
-              for sid, _ in pairs(def.idSet) do
-                if line:match("%f[%d]" .. tostring(sid) .. "%f[%D]") then
+        local activeSlotSID = slotDirectSpellID[slot]
+        -- Utility dispels/interrupts & PvP talents must NOT hijack a macro whose active primary spell is a different GCD spell (e.g. Devouring Plague on sp4, Mass Dispel on V, or Psyfiend blocking Mindgames on pvptal)
+        local blockedByOtherPrimary = (def.isDispel or def.isInterrupt or def.isPvPTalent) and activeSlotSID and not (def.idSet and def.idSet[activeSlotSID])
+        if not blockedByOtherPrimary then
+          local cLines = castLinesBySlot[slot]
+          if cLines then
+            for _, line in ipairs(cLines) do
+              for _, nm in ipairs(def.names or {}) do
+                if line:find(nm, 1, true) then
                   foundSlot = slot
                   break
                 end
               end
+              if not foundSlot and def.idSet then
+                for sid, _ in pairs(def.idSet) do
+                  if line:match("%f[%d]" .. tostring(sid) .. "%f[%D]") then
+                    foundSlot = slot
+                    break
+                  end
+                end
+              end
+              if foundSlot then break end
             end
-            if foundSlot then break end
           end
         end
         if foundSlot then break end
@@ -741,6 +925,13 @@ function SpArc:ScanActionSlotsAndSpells(force)
     def.slotCastLineCount = (foundSlot and castLinesBySlot[foundSlot] and #castLinesBySlot[foundSlot]) or 0
     local kb = foundSlot and SpArc:GetSlotKeybind(foundSlot) or nil
     def.keybind = (kb and kb ~= "" and kb) or ""
+    if foundSlot and def.keybind ~= "" and castLinesBySlot[foundSlot] then
+      def.healerKeybind, def.focusKeybind, def.healerOnly = AnalyzeMacroOffTargetModifiers(tooltipLinesBySlot[foundSlot], castLinesBySlot[foundSlot], fsTokensBySlot[foundSlot], def.keybind, def)
+    else
+      def.healerKeybind = nil
+      def.focusKeybind = nil
+      def.healerOnly = false
+    end
   end
 
   st.spellIDToSlot = spellIDToSlot

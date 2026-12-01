@@ -25,6 +25,7 @@ HUD.lua
 ResourceBar.lua
 Camera.lua
 Telemetry.lua
+CombatLogger.lua
 MacroGen.lua
 Nameplates.lua
 CombatText.lua

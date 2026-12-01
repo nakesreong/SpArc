@@ -726,6 +726,9 @@ SpArc.DEFAULT_VISUAL = {
   resourceBarScale = 1.00,
   alwaysShowCDs = false,
   enableTelemetry = true,
+  enableCombatLogger = true,
+  clAutoDiskLog = true,
+  clDiskLogOpenWorld = false,
   enableDebugMode = true,
   showMinimapButton = true,
   minimapAngle = 205,
@@ -1870,6 +1873,7 @@ SpArc.DEBUG_MODULES_ORDER = {
   "ResourceBar",
   "Camera",
   "Telemetry",
+  "CombatLogger",
   "MacroGen",
   "Nameplates",
   "CombatText",
@@ -2062,8 +2066,9 @@ function SpArc:RunDebugSelfTest(printToChat)
   -- 8. Camera contract
   check("Camera", type(SpArc.UpdateCameraState) == "function" and _G.SpArcCamHoldButton ~= nil and _G.SpArcCamInteractButton ~= nil, "CAM_BUTTONS", "Secure camera buttons and UpdateCameraState must exist")
 
-  -- 9. Telemetry contract
+  -- 9. Telemetry & CombatLogger contracts
   check("Telemetry", type(SpArc.BuildTelemetryReportText) == "function" and type(SpArc.CaptureTelemetrySnapshot) == "function", "FN_TEL", "Telemetry snapshot & report functions must exist")
+  check("CombatLogger", type(SpArc.BuildCombatCoachReportText) == "function" and type(SpArc.SyncDiskCombatLog) == "function" and type(SpArc.RecordCombatLoggerHudState) == "function", "FN_COMBATLOGGER", "CombatLogger coach report, HUD hook & disk sync API must exist")
 
   -- 10. MacroGen contract
   check("MacroGen", type(SpArc.ScanSpellBookForMacros) == "function" and type(SpArc.GenerateClassMacros) == "function", "FN_MACROGEN", "MacroGen functions must exist")

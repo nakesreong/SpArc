@@ -1093,6 +1093,10 @@ rootFrame:SetScript("OnUpdate", function()
     emergencyBox:Hide()
   end
 
+  if SpArc.RecordCombatLoggerHudState then
+    SpArc:RecordCombatLoggerHudState(queue, states, parsed, hasHostileTarget, inCombat, activeChannelKey, shouldInterruptChannel, emergencyBox.currentDefKey, hpPct)
+  end
+
   if SpArc.RecordModuleTick then
     SpArc:RecordModuleTick("HUD", "OnUpdate")
   end

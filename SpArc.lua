@@ -1234,34 +1234,136 @@ local function OpenControlCenter(initialTab)
       end)
 
       local p7 = pages[7]
+      ui.m7ViewMode = SpArc._pendingM7Mode or "COACH"
+      SpArc._pendingM7Mode = nil
+      ui.clSelectedFightIdx = 1
+
       ui.m7Title = p7:CreateFontString(nil, "OVERLAY", "GameFontNormal")
       ApplyCyrFont(ui.m7Title, 15)
       ui.m7Title:SetPoint("TOPLEFT", 0, 0)
       ui.m7Title:SetTextColor(1, 0.85, 0.25, 1)
 
-      local cTel = CreateElvCheck(p7, "MOD_ENABLE", "enableTelemetry", 0, -24, true, false)
+      ui.m7ModeDebugBtn = CreateElvButton(p7, 215, 25, "")
+      ui.m7ModeDebugBtn:SetPoint("TOPRIGHT", 0, 2)
+      ui.m7ModeDebugBtn:SetScript("OnClick", function()
+        ui.m7ViewMode = "DEBUG"
+        controlFrame:RefreshUI()
+      end)
+
+      ui.m7ModeCoachBtn = CreateElvButton(p7, 215, 25, "")
+      ui.m7ModeCoachBtn:SetPoint("RIGHT", ui.m7ModeDebugBtn, "LEFT", -6, 0)
+      ui.m7ModeCoachBtn:SetScript("OnClick", function()
+        ui.m7ViewMode = "COACH"
+        controlFrame:RefreshUI()
+      end)
+
+      -- Sub-Header A: Combat Coach & Fight History
+      local coachHdr = CreateFrame("Frame", nil, p7)
+      coachHdr:SetPoint("TOPLEFT", 0, -28)
+      coachHdr:SetPoint("TOPRIGHT", 0, -28)
+      coachHdr:SetHeight(102)
+      ui.m7CoachHdr = coachHdr
+
+      local cCLMaster = CreateElvCheck(coachHdr, "CK_CL_ENABLE", "enableCombatLogger", 0, 0, true, false)
+      cCLMaster:SetWidth(610)
+
+      ui.m7DiskStatusTxt = coachHdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      ApplyCyrFont(ui.m7DiskStatusTxt, 11)
+      ui.m7DiskStatusTxt:SetPoint("TOPRIGHT", 0, -4)
+      ui.m7DiskStatusTxt:SetJustifyH("RIGHT")
+
+      local cCLDiskAuto = CreateElvCheck(coachHdr, "CK_CL_DISK_AUTO", "clAutoDiskLog", 0, -24, false, false, function()
+        if SpArc.SyncDiskCombatLog then SpArc:SyncDiskCombatLog(false) end
+      end)
+      cCLDiskAuto:SetWidth(760)
+
+      local cCLDiskWorld = CreateElvCheck(coachHdr, "CK_CL_DISK_WORLD", "clDiskLogOpenWorld", 0, -48, false, false, function()
+        if SpArc.SyncDiskCombatLog then SpArc:SyncDiskCombatLog(false) end
+      end)
+      cCLDiskWorld:SetWidth(760)
+
+      ui.clPrevBtn = CreateElvButton(coachHdr, 105, 24, "")
+      ui.clPrevBtn:SetPoint("TOPLEFT", 0, -76)
+      ui.clPrevBtn:SetScript("OnClick", function()
+        local total = (db.combatHistory and #db.combatHistory) or 0
+        if total > 0 then
+          ui.clSelectedFightIdx = math.max(1, (ui.clSelectedFightIdx or 1) - 1)
+        end
+        controlFrame:RefreshUI()
+      end)
+
+      ui.clNextBtn = CreateElvButton(coachHdr, 105, 24, "")
+      ui.clNextBtn:SetPoint("LEFT", ui.clPrevBtn, "RIGHT", 6, 0)
+      ui.clNextBtn:SetScript("OnClick", function()
+        local total = (db.combatHistory and #db.combatHistory) or 0
+        if total > 0 then
+          ui.clSelectedFightIdx = math.min(total, (ui.clSelectedFightIdx or 1) + 1)
+        end
+        controlFrame:RefreshUI()
+      end)
+
+      ui.clAllBtn = CreateElvButton(coachHdr, 155, 24, "")
+      ui.clAllBtn:SetPoint("LEFT", ui.clNextBtn, "RIGHT", 6, 0)
+      ui.clAllBtn:SetScript("OnClick", function()
+        if ui.clSelectedFightIdx == nil then
+          ui.clSelectedFightIdx = 1
+        else
+          ui.clSelectedFightIdx = nil
+        end
+        controlFrame:RefreshUI()
+      end)
+
+      ui.clFightBadgeTxt = coachHdr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+      ApplyCyrFont(ui.clFightBadgeTxt, 12)
+      ui.clFightBadgeTxt:SetPoint("LEFT", ui.clAllBtn, "RIGHT", 12, 0)
+      ui.clFightBadgeTxt:SetTextColor(0.85, 0.90, 1.0, 1)
+
+      ui.clClearBtn = CreateElvButton(coachHdr, 190, 24, "")
+      ui.clClearBtn:SetPoint("TOPRIGHT", 0, -76)
+      ui.clClearBtn:SetScript("OnClick", function()
+        db.combatHistory = {}
+        ui.clSelectedFightIdx = 1
+        controlFrame:RefreshUI()
+      end)
+
+      ui.clCopyBtn = CreateElvButton(coachHdr, 185, 24, "")
+      ui.clCopyBtn:SetPoint("RIGHT", ui.clClearBtn, "LEFT", -6, 0)
+      ui.clCopyBtn:SetScript("OnClick", function()
+        ui.telEditBox:SetFocus()
+        ui.telEditBox:HighlightText()
+      end)
+
+      -- Sub-Header B: Tech Telemetry & Contract Debug
+      local debugHdr = CreateFrame("Frame", nil, p7)
+      debugHdr:SetPoint("TOPLEFT", 0, -28)
+      debugHdr:SetPoint("TOPRIGHT", 0, -28)
+      debugHdr:SetHeight(62)
+      ui.m7DebugHdr = debugHdr
+
+      local cTel = CreateElvCheck(debugHdr, "MOD_ENABLE", "enableTelemetry", 0, 0, true, false)
       cTel:SetWidth(160)
-      local cDbg = CreateElvCheck(p7, "CK_DEBUG_MODE", "enableDebugMode", 170, -24, false, false, function(val)
+      local cDbg = CreateElvCheck(debugHdr, "CK_DEBUG_MODE", "enableDebugMode", 170, 0, false, false, function(val)
         print(string.format(SpArc:L("MSG_DEBUG_TOGGLE"), val and SpArc:L("MSG_ON") or SpArc:L("MSG_OFF")))
       end)
       cDbg:SetWidth(630)
 
-      ui.snapBtn = CreateElvButton(p7, 185, 26, "")
-      ui.snapBtn:SetPoint("TOPLEFT", 0, -54)
+      ui.snapBtn = CreateElvButton(debugHdr, 185, 26, "")
+      ui.snapBtn:SetPoint("TOPLEFT", 0, -30)
 
-      ui.selfTestBtn = CreateElvButton(p7, 210, 26, "")
+      ui.selfTestBtn = CreateElvButton(debugHdr, 210, 26, "")
       ui.selfTestBtn:SetPoint("LEFT", ui.snapBtn, "RIGHT", 8, 0)
 
-      ui.copyTelBtn = CreateElvButton(p7, 175, 26, "")
+      ui.copyTelBtn = CreateElvButton(debugHdr, 175, 26, "")
       ui.copyTelBtn:SetPoint("LEFT", ui.selfTestBtn, "RIGHT", 8, 0)
 
-      ui.clearTelBtn = CreateElvButton(p7, 185, 26, "")
+      ui.clearTelBtn = CreateElvButton(debugHdr, 185, 26, "")
       ui.clearTelBtn:SetPoint("LEFT", ui.copyTelBtn, "RIGHT", 8, 0)
 
       local telBoxFrame = CreateFrame("Frame", nil, p7, "BackdropTemplate")
-      telBoxFrame:SetPoint("TOPLEFT", 0, -88)
+      telBoxFrame:SetPoint("TOPLEFT", 0, -134)
       telBoxFrame:SetPoint("BOTTOMRIGHT", 0, 0)
       SetBackdropFlat(telBoxFrame, 0.04, 0.04, 0.06, 0.98, 0.22, 0.22, 0.30, 1.0)
+      ui.m7BoxFrame = telBoxFrame
 
       local telScroll = CreateFrame("ScrollFrame", "SpArcTelemetryScroll", telBoxFrame, "UIPanelScrollFrameTemplate")
       telScroll:SetPoint("TOPLEFT", 8, -8)
@@ -1774,6 +1876,57 @@ local function OpenControlCenter(initialTab)
       end
 
       -- Module 7 refresh
+      if SpArc._pendingM7Mode then
+        ui.m7ViewMode = SpArc._pendingM7Mode
+        SpArc._pendingM7Mode = nil
+      end
+      local isCoachMode = (ui.m7ViewMode ~= "DEBUG")
+      if ui.m7ModeCoachBtn then
+        ui.m7ModeCoachBtn:SetText(SpArc:L("CL_TAB_COACH"))
+        ui.m7ModeCoachBtn:SetSelected(isCoachMode)
+      end
+      if ui.m7ModeDebugBtn then
+        ui.m7ModeDebugBtn:SetText(SpArc:L("CL_TAB_DEBUG"))
+        ui.m7ModeDebugBtn:SetSelected(not isCoachMode)
+      end
+      if ui.m7CoachHdr and ui.m7DebugHdr and ui.m7BoxFrame then
+        ui.m7CoachHdr:SetShown(isCoachMode)
+        ui.m7DebugHdr:SetShown(not isCoachMode)
+        ui.m7BoxFrame:ClearAllPoints()
+        ui.m7BoxFrame:SetPoint("TOPLEFT", 0, isCoachMode and -134 or -92)
+        ui.m7BoxFrame:SetPoint("BOTTOMRIGHT", 0, 0)
+      end
+      if ui.clPrevBtn then ui.clPrevBtn:SetText(SpArc:L("CL_BTN_PREV")) end
+      if ui.clNextBtn then ui.clNextBtn:SetText(SpArc:L("CL_BTN_NEXT")) end
+      if ui.clAllBtn then
+        ui.clAllBtn:SetText(SpArc:L("CL_BTN_ALL"))
+        ui.clAllBtn:SetSelected(ui.clSelectedFightIdx == nil)
+      end
+      if ui.clCopyBtn then ui.clCopyBtn:SetText(SpArc:L("TEL_COPY_BTN")) end
+      if ui.clClearBtn then ui.clClearBtn:SetText(SpArc:L("CL_BTN_CLEAR")) end
+      if ui.m7DiskStatusTxt then
+        local diskOn = SpArc.IsDiskCombatLogging and SpArc:IsDiskCombatLogging() or false
+        local autoOn = not (db.visual and db.visual.clAutoDiskLog == false) or (db.visual and db.visual.clDiskLogOpenWorld == true)
+        ui.m7DiskStatusTxt:SetText(diskOn and SpArc:L("CL_DISK_ON") or (autoOn and SpArc:L("CL_DISK_STANDBY") or SpArc:L("CL_DISK_OFF")))
+      end
+      if ui.clFightBadgeTxt then
+        local totalF = (db.combatHistory and #db.combatHistory) or 0
+        if totalF == 0 then
+          ui.clFightBadgeTxt:SetText(SpArc:IsRU() and "Боёв: 0" or "Fights: 0")
+        elseif ui.clSelectedFightIdx == nil then
+          ui.clFightBadgeTxt:SetText(string.format(SpArc:IsRU() and "Все бои (%d)" or "All Fights (%d)", totalF))
+        else
+          if ui.clSelectedFightIdx > totalF then ui.clSelectedFightIdx = totalF end
+          local curF = db.combatHistory[ui.clSelectedFightIdx]
+          ui.clFightBadgeTxt:SetText(string.format(
+            SpArc:IsRU() and "Бой #%d / %d (%s)" or "Fight #%d / %d (%s)",
+            ui.clSelectedFightIdx,
+            totalF,
+            (curF and curF.shortTime) or "-"
+          ))
+        end
+      end
+
       ui.snapBtn:SetText(SpArc:L("TEL_SNAP_BTN"))
       if ui.selfTestBtn then
         ui.selfTestBtn:SetText(SpArc:L("TEL_SELFTEST_BTN"))
@@ -1781,8 +1934,13 @@ local function OpenControlCenter(initialTab)
       ui.copyTelBtn:SetText(SpArc:L("TEL_COPY_BTN"))
       ui.clearTelBtn:SetText(SpArc:L("TEL_CLEAR_BTN"))
       if ui.pages[7]:IsShown() then
-        local okRep, repText = pcall(SpArc.BuildTelemetryReportText, SpArc)
-        ui.telEditBox:SetText((okRep and repText) or "")
+        if isCoachMode and SpArc.BuildCombatCoachReportText then
+          local okCL, clText = pcall(SpArc.BuildCombatCoachReportText, SpArc, ui.clSelectedFightIdx)
+          ui.telEditBox:SetText((okCL and clText) or "")
+        else
+          local okRep, repText = pcall(SpArc.BuildTelemetryReportText, SpArc)
+          ui.telEditBox:SetText((okRep and repText) or "")
+        end
       end
       if SpArc.RecordModuleTick then
         SpArc:RecordModuleTick("ControlCenter", "RefreshUI:Tab" .. tostring(currentTabIdx))
@@ -2165,6 +2323,9 @@ _G.SlashCmdList["SPARC"] = function(msg)
     if SpArc.RunDebugSelfTest then
       SpArc:RunDebugSelfTest(true)
     end
+  elseif cmd == "log" or cmd == "logs" or cmd == "coach" or cmd == "fight" or cmd == "fights" then
+    SpArc._pendingM7Mode = "COACH"
+    OpenControlCenter(7)
   elseif cmd == "debug" or cmd == "tel" or cmd == "telemetry" then
     if arg == "on" or arg == "off" then
       db.visual.enableDebugMode = (arg == "on")
@@ -2176,6 +2337,7 @@ _G.SlashCmdList["SPARC"] = function(msg)
       SpArc:RunDebugSelfTest(cmd == "debug")
     end
     pcall(SpArc.CaptureTelemetrySnapshot, SpArc, "MANUAL_SNAPSHOT")
+    SpArc._pendingM7Mode = "DEBUG"
     OpenControlCenter(7)
   elseif cmd == "en" or cmd == "ru" then
     db.visual.lang = cmd:upper()

@@ -407,6 +407,16 @@ function SpArc:BuildTelemetryReportText()
     end
   end
   lines[#lines + 1] = ""
+  if SpArc.BuildCombatCoachReportText and db.combatHistory and #db.combatHistory > 0 then
+    lines[#lines + 1] = isRU
+      and "--- 1B. ПОСЛЕДНИЙ ЗАПИСАННЫЙ БОЙ (SPARC COACH + DETAILS! / C_DAMAGEMETER) ---"
+      or "--- 1B. LATEST RECORDED FIGHT (SPARC COACH + DETAILS! / C_DAMAGEMETER) ---"
+    local okCL, clTxt = pcall(SpArc.BuildCombatCoachReportText, SpArc, 1)
+    if okCL and type(clTxt) == "string" and clTxt ~= "" then
+      lines[#lines + 1] = clTxt
+      lines[#lines + 1] = ""
+    end
+  end
   if isRU then
     lines[#lines + 1] = "--- 2. ИСТОРИЯ СРАБАТЫВАНИЙ (ЧТО ЗАГОРАЛОСЬ vs ЧТО БЫЛО ДОСТУПНО В КНИГЕ) ---"
   else

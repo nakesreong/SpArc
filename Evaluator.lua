@@ -1984,7 +1984,7 @@ unitCastFrame:SetScript("OnEvent", function(_, event, unit, _, spellID)
   if unit ~= "target" and unit ~= "focus" and not unit:find("^arena") and not unit:find("^nameplate") and not unit:find("^boss") then
     return
   end
-  if spellID and SpArc.RecordObservedArenaCast then
+  if spellID ~= nil and not IsSecret(spellID) and SpArc.RecordObservedArenaCast then
     SpArc:RecordObservedArenaCast(unit, spellID)
   end
   st.unitCastState = st.unitCastState or {}

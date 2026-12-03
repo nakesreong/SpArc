@@ -493,15 +493,27 @@ function SpArc:GetArenaInterruptContext(now)
   ctx.healerIsFocus = healerIsFocus
   ctx.healerIsCasting = hCast or false
   ctx.healerCastingInterruptible = (hCast and not hSecret and hInt) or false
-  ctx.healerSecretNotInt = hSecret and hRawNotInt or nil
+  if hSecret then
+    ctx.healerSecretNotInt = hRawNotInt
+  else
+    ctx.healerSecretNotInt = nil
+  end
 
   ctx.targetIsCasting = tCast or false
   ctx.targetCastingInterruptible = (tCast and not tSecret and tInt) or false
-  ctx.targetSecretNotInt = tSecret and tRawNotInt or nil
+  if tSecret then
+    ctx.targetSecretNotInt = tRawNotInt
+  else
+    ctx.targetSecretNotInt = nil
+  end
 
   ctx.focusIsCasting = fCast or false
   ctx.focusCastingInterruptible = (fCast and not fSecret and fInt) or false
-  ctx.focusSecretNotInt = fSecret and fRawNotInt or nil
+  if fSecret then
+    ctx.focusSecretNotInt = fRawNotInt
+  else
+    ctx.focusSecretNotInt = nil
+  end
 
   ctx.anyCastingInterruptible = ctx.healerCastingInterruptible or ctx.targetCastingInterruptible or ctx.focusCastingInterruptible
   return ctx

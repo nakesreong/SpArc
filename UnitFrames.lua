@@ -1205,9 +1205,18 @@ local function ApplyAuraToBox(f, box, idx, unit, aura, isHelpful, br, bg, bb, no
   PositionUnitAuraIcon(f, box, idx)
   box._unit = unit
   box._isHelpful = isHelpful and true or false
-  box._auraInstanceID = aura and aura.auraInstanceID or nil
-  box._spellID = aura and aura.spellId or nil
-  pcall(box.icon.SetTexture, box.icon, (aura and aura.icon) or 136243)
+  local auraTex = 136243
+  if aura then
+    box._auraInstanceID = (not IsSecret(aura.auraInstanceID)) and aura.auraInstanceID or nil
+    box._spellID = (not IsSecret(aura.spellId)) and aura.spellId or nil
+    if aura.icon ~= nil then
+      auraTex = aura.icon
+    end
+  else
+    box._auraInstanceID = nil
+    box._spellID = nil
+  end
+  pcall(box.icon.SetTexture, box.icon, auraTex)
 
   if aura and not IsSecret(aura.applications) and type(aura.applications) == "number" and aura.applications > 1 then
     box.count:SetText(tostring(aura.applications))

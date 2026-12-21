@@ -21,7 +21,7 @@ _G.SparkArc = SpArc
 _G.SpArcLoaded = true
 _G.SparkArcLoaded = true
 
-SpArc.VERSION = "2.9.11"
+SpArc.VERSION = "2.9.12"
 SpArc.PROFILE_SCHEMA_VERSION = 43
 if SpArc.testMode == nil then
   SpArc.testMode = false

@@ -7,5 +7,6 @@ ignore:
   - README.md
   - Screenshots
   - SpArc_RD_Ideas_Backlog.md
+  - scripts
   - tools
   - "*.zip"
